@@ -1,0 +1,13 @@
+use std
+
+fn main() {
+    let secret = range(1, 10).Vec<Int>().random()
+    let answer = input().atoi()
+
+    if secret == answer then {
+        let msg = ["Correct!", "Good!", "Nice!"]
+        print Vec<Str>(msg).random()
+    } else {
+        print secret
+    }
+}
