@@ -91,11 +91,11 @@ impl Expr {
                 )))
             }
             Expr::If(cond, then, els) => {
-                if let Expr::Let(bind, check) = *cond.clone() {
+                if let Expr::Let(bind, check) = *cond {
                     return typing!(expand!(Expr::If(
                         Box::new(Expr::Check(check.clone())),
-                        Box::new(Expr::Block(vec![Expr::Let(bind, check), **then])),
-                        *els,
+                        Box::new(Expr::Block(vec![Expr::Let(bind, check), *then])),
+                        els,
                     )));
                 }
                 match (infer!(cond), infer!(then), els) {
