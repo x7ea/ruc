@@ -72,7 +72,7 @@ impl Expr {
                     ($typ, ret @ $typ) => typing!(ret.clone()),
                     (typ, _) => typing!(expand!(Expr::Call(
                         Box::new(method!(&typ, op)),
-                        vec![**$lhs, **$rhs],
+                        vec![*$lhs.clone(), *$rhs.clone()],
                     ))),
                 }
             }};
