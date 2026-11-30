@@ -52,20 +52,24 @@ impl Define {
     }
 }
 
-impl Expr {
-    fn infer(&mut self, ctx: &mut Context) -> Result<Type, String> {
+impl Node {
+    fn infer(&self, ctx: &mut Context) -> Result<Type, String> {
         macro_rules! infer {
             ($val: expr) => {{ $val.clone().infer(ctx)? }};
         }
         macro_rules! typing {
             ($ret: expr) => {{
                 let typ = $ret.solve(ctx).clone();
-                ctx.local.typed.insert(self.clone(), typ.clone());
+                ctx.local.typed.insert(self.id, typ.clone());
                 Ok::<Type, String>(typ)
             }};
         }
         macro_rules! expand {
-            ($val: expr) => {{ (*self = $val, infer!(self)).1 }};
+            ($val: expr) => {{
+                let val = $val.clone();
+                ctx.local.expand.insert(self.id, val.clone());
+                infer!(val)
+            }};
         }
         macro_rules! op {
             ($typ: pat, $lhs: expr, $rhs: expr) => {{
@@ -84,7 +88,7 @@ impl Expr {
         let temp = Box::new(var!(format!("temp_{}", ctx.global.idx)));
         ctx.global.idx += 1;
 
-        match self.clone() {
+        match *self.ast.clone() {
             Expr::Print(is_output, mut args) => {
                 let fmt = map!({ &mut args }, |x| x.fmtgen(ctx))?.concat();
                 let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
