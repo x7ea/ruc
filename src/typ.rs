@@ -196,23 +196,23 @@ impl Expr {
                     typ => Err(format!("not callable: {typ}")),
                 }
             }
-            Expr::Variable(Generic(name, mut args)) => {
+            Expr::Variable(Generic(name, args)) => {
                 if let Some(class) = &ctx.local.class {
                     let name = name.class(&class.remove_generic());
                     if ctx.global.lib.contains_key(&name) {
                         args.append(&mut class.generic_args());
-                        return typing!(expand!(Expr::Variable(Generic(name, args))));
+                        return typing!(expand!(Expr::Variable(Generic(name, args.to_vec()))));
                     }
                     ctx.local.class = None;
                 }
                 if let Some(typ) = ctx.global.lib.get(name).cloned() {
-                    let args = if name.is_generic() { vec![] } else { args };
+                    let args = if name.is_generic() { &mut vec![] } else { args };
                     let var = Expr::Variable(Generic(name.clone(), map!(args, |x| x.solve(ctx))));
                     ctx.local.used.insert(name.clone());
                     if self != &var {
                         ctx.local.expand.insert(self.clone(), var);
                     }
-                    typing!(typ.mono(ctx, Generic(name.clone(), args))?)
+                    typing!(typ.mono(ctx, Generic(name.clone(), args.clone()))?)
                 } else if let Some(typ) = ctx.local.scope.get(name) {
                     typing!(typ.solve(ctx))
                 } else {
