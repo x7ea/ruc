@@ -84,7 +84,7 @@ impl Expr {
         let temp = Box::new(var!(format!("temp_{}", ctx.global.idx)));
         ctx.global.idx += 1;
 
-        match self.clone() {
+        match self {
             Expr::Print(is_output, mut args) => {
                 let fmt = map!({ &mut args }, |x| x.fmtgen(ctx))?.concat();
                 let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
@@ -177,7 +177,7 @@ impl Expr {
                 }
                 typing!(ret.clone())
             })?,
-            Expr::Return(val) => match (infer!(val), ctx.local.ret.solve(ctx)) {
+            Expr::Return(mut val) => match (infer!(val), ctx.local.ret.solve(ctx)) {
                 (val, ret) if ret == val => typing!(Type::Void),
                 (val, ret) => Err(format!("return: {ret} != {val}")),
             },
@@ -223,7 +223,7 @@ impl Expr {
                     Err(format!("undefined: {name}"))
                 }
             }
-            Expr::Let(name, val) => match &*name {
+            Expr::Let(name, mut val) => match &*name {
                 Expr::Variable(Generic(name, _)) => {
                     let val = infer!(val);
                     if let Some(typ) = ctx.local.scope.get(name) {
@@ -274,7 +274,7 @@ impl Expr {
                 }
                 typing!(expand!(Expr::Block([expr, vec![*temp]].concat())))
             }
-            Expr::Index(arr, idx) => match (infer!(arr), infer!(idx)) {
+            Expr::Index(mut arr, mut idx) => match (infer!(arr), infer!(idx)) {
                 (Type::Array(typ), Type::Integer) => {
                     expand!(Expr::Read(round!(arr, idx), *typ.clone(), arr.clone()));
                     typing!(*typ.clone())
@@ -350,7 +350,7 @@ impl Expr {
                 expand!(new!(Expr::Add(len.clone(), int!(1))));
                 typing!(Type::Array(Box::new(typ.clone())))
             }
-            Expr::Read(offset, _, addr) | Expr::Write(offset, _, addr) => {
+            Expr::Read(mut offset, _, mut addr) | Expr::Write(mut offset, _, mut addr) => {
                 infer!(addr);
                 let typ = match self {
                     Expr::Read(_, typ, _) => typ.clone(),
