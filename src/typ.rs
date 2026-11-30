@@ -62,11 +62,7 @@ impl Expr {
             }};
         }
         macro_rules! expand {
-            ($val: expr) => {{
-                let val = $val.clone();
-                ctx.local.expand.insert(self.clone(), val.clone());
-                infer!(val)
-            }};
+            ($val: expr) => {{ (*self = $val, infer!(self)).1 }};
         }
         macro_rules! op {
             ($typ: pat, $lhs: expr, $rhs: expr) => {{
