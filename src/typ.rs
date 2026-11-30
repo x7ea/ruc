@@ -2,11 +2,9 @@ use crate::*;
 
 impl Define {
     pub fn infer(&mut self, ctx: &mut Context) -> Result<(Type, Define), String> {
-        {
-            self.signature();
-        }
         match self {
             Define::Function((Generic(name, params), args), (body, ret)) => {
+                ctx.global.lib.insert(name.clone(), self.signature());
                 if !params.is_empty() {
                     return Ok((self.signature(), self.clone()));
                 }
@@ -26,6 +24,7 @@ impl Define {
             }
             Define::Declare((Generic(name, _), _), _) => {
                 ctx.global.extrn.insert(name.clone());
+                ctx.global.lib.insert(name.clone(), self.signature());
             }
             Define::Class(Generic(name, args), layout) => {
                 let obj = (args.clone(), layout.clone());
@@ -33,23 +32,20 @@ impl Define {
             }
             Define::Symbol(name, _) => {
                 ctx.global.extrn.insert(name.clone());
+                ctx.global.lib.insert(name.clone(), self.signature());
             }
         }
         Ok((self.signature(), self.clone()))
     }
 
-    fn signature(&self, ctx: &mut Context) -> Type {
+    fn signature(&self) -> Type {
         match self {
-            Define::Function((Generic(name, params), args), (_, ret))
+            Define::Function((Generic(_, params), args), (_, ret))
             | Define::Declare((Generic(_, params), args), ret) => Type::Function(Lambda(
                 (params.clone(), Box::new(ret.clone())),
                 Some(args.values().cloned().collect()),
             )),
-            Define::Symbol(name, ret) => {
-                let typ = Type::Function(Lambda((vec![], Box::new(ret.clone())), None));
-                ctx.global.lib.insert(name.clone(), typ);
-                typ
-            }
+            Define::Symbol(_, ret) => Type::Function(Lambda((vec![], Box::new(ret.clone())), None)),
             _ => Type::Void,
         }
     }
