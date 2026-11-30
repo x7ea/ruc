@@ -55,7 +55,7 @@ impl Define {
 impl Expr {
     fn infer(&mut self, ctx: &mut Context) -> Result<Type, String> {
         macro_rules! infer {
-            ($val: expr) => {{ $val.clone().infer(ctx)? }};
+            ($val: expr) => {{ $val.infer(ctx)? }};
         }
         macro_rules! typing {
             ($ret: expr) => {{
