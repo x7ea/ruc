@@ -1,13 +1,18 @@
 use crate::*;
 
 impl Define {
-    pub fn infer(&self, ctx: &mut Context) -> Result<Type, String> {
-        match self.clone() {
-            Define::Function((Generic(name, params), args), (body, ret)) => {
-                ctx.global.lib.insert(name.clone(), self.signature());
-                if !params.is_empty() {
-                    return Ok(self.signature());
-                }
+    pub fn declare(&self, ctx: &mut Context) {
+        if let Define::Declare((Generic(name, _), _), _)
+        | Define::Function((Generic(name, _), _), _)
+        | Define::Symbol(name, _) = self
+        {
+            ctx.global.lib.insert(name.clone(), self.signature());
+        }
+    }
+
+    pub fn infer(&mut self, ctx: &mut Context) -> Result<(Type, Define), String> {
+        match self {
+            Define::Function((Generic(name, params), args), (body, ret)) if params.is_empty() => {
                 transaction!(ctx.local, {
                     ctx.local = Function {
                         scope: args.clone(),
@@ -20,22 +25,18 @@ impl Define {
                     }
                     ctx.table.insert(name.clone(), ctx.local.clone());
                     ctx.global.idx = 0;
-                })?
-            }
-            Define::Declare((Generic(name, _), _), _) => {
-                ctx.global.extrn.insert(name.clone());
-                ctx.global.lib.insert(name, self.signature());
+                })?;
             }
             Define::Class(Generic(name, args), layout) => {
                 let obj = (args.clone(), layout.clone());
-                ctx.global.table.insert(name, obj);
+                ctx.global.table.insert(name.clone(), obj);
             }
-            Define::Symbol(name, _) => {
-                ctx.global.lib.insert(name.clone(), self.signature());
-                ctx.global.extrn.insert(name);
+            Define::Symbol(name, _) | Define::Declare((Generic(name, _), _), _) => {
+                ctx.global.extrn.insert(name.clone());
             }
+            _ => (),
         }
-        Ok(self.signature())
+        Ok((self.signature(), self.clone()))
     }
 
     fn signature(&self) -> Type {
