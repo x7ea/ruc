@@ -1,12 +1,12 @@
 use crate::*;
 
 impl Define {
-    pub fn infer(&self, ctx: &mut Context) -> Result<(Type, Define), String> {
-        match self.clone() {
-            Define::Function((Generic(name, params), args), (body, ret)) => {
-                ctx.global.lib.insert(name.clone(), self.signature());
+    pub fn infer(&mut self, ctx: &mut Context) -> Result<(Type, Define), String> {
+        match (self.signature(), &self) {
+            (sig, Define::Function((Generic(name, params), args), (body, ret))) => {
+                ctx.global.lib.insert(name.clone(), sig.clone());
                 if !params.is_empty() {
-                    return Ok((self.signature(), self.clone()));
+                    return Ok((sig, self.clone()));
                 }
                 transaction!(ctx.local, {
                     ctx.local = Function {
@@ -22,17 +22,17 @@ impl Define {
                     ctx.global.idx = 0;
                 })?
             }
-            Define::Declare((Generic(name, _), _), _) => {
+            (sig, Define::Declare((Generic(name, _), _), _)) => {
+                ctx.global.lib.insert(name.clone(), sig);
                 ctx.global.extrn.insert(name.clone());
-                ctx.global.lib.insert(name, self.signature());
             }
-            Define::Class(Generic(name, args), layout) => {
+            (_, Define::Class(Generic(name, args), layout)) => {
                 let obj = (args.clone(), layout.clone());
-                ctx.global.table.insert(name, obj);
+                ctx.global.table.insert(name.clone(), obj);
             }
-            Define::Symbol(name, _) => {
-                ctx.global.lib.insert(name.clone(), self.signature());
-                ctx.global.extrn.insert(name);
+            (sig, Define::Symbol(name, _)) => {
+                ctx.global.extrn.insert(name.clone());
+                ctx.global.lib.insert(name.clone(), sig);
             }
         }
         Ok((self.signature(), self.clone()))
@@ -52,7 +52,7 @@ impl Define {
 }
 
 impl Expr {
-    fn infer(&self, ctx: &mut Context) -> Result<Type, String> {
+    fn infer(&mut self, ctx: &mut Context) -> Result<Type, String> {
         macro_rules! infer {
             ($val: expr) => {{ $val.clone().infer(ctx)? }};
         }
