@@ -55,7 +55,7 @@ impl Define {
 impl Expr {
     fn infer(&mut self, ctx: &mut Context) -> Result<Type, String> {
         macro_rules! infer {
-            ($val: expr) => {{ $val.infer(ctx)? }};
+            ($val: expr) => {{ $val.clone().infer(ctx)? }};
         }
         macro_rules! typing {
             ($ret: expr) => {{
@@ -71,7 +71,7 @@ impl Expr {
             ($typ: pat, $lhs: expr, $rhs: expr) => {{
                 let op = &self.as_ref().to_lowercase();
                 match (infer!($lhs), infer!($rhs)) {
-                    (mut lhs, mut rhs) if lhs != rhs => Err(format!("{op} term: {lhs} != {rhs}")),
+                    (lhs, rhs) if lhs != rhs => Err(format!("{op} term: {lhs} != {rhs}")),
                     ($typ, ret @ $typ) => typing!(ret.clone()),
                     (typ, _) => typing!(expand!(Expr::Call(
                         Box::new(method!(&typ, op)),
@@ -93,7 +93,7 @@ impl Expr {
                     [vec![fmt], args].concat(),
                 )))
             }
-            Expr::If(mut cond, mut then, mut els) => {
+            Expr::If(cond, then, els) => {
                 if let Expr::Let(bind, check) = *cond {
                     return typing!(expand!(Expr::If(
                         Box::new(Expr::Check(check.clone())),
@@ -102,7 +102,7 @@ impl Expr {
                     )));
                 }
                 match (infer!(cond), infer!(then), els) {
-                    (Type::Boolean, lhs, Some(mut rhs)) => match (lhs, infer!(rhs)) {
+                    (Type::Boolean, lhs, Some(rhs)) => match (lhs, infer!(rhs)) {
                         (lhs, rhs) if lhs == rhs => typing!(lhs),
                         (lhs, rhs) => Err(format!("if-else term: {lhs} != {rhs}")),
                     },
@@ -133,7 +133,7 @@ impl Expr {
                 }
                 typing!(expand!(expr))
             }
-            Expr::While(mut cond, mut body) => {
+            Expr::While(cond, body) => {
                 if let Expr::Let(bind, check) = *cond {
                     return typing!(expand!(Expr::While(
                         Box::new(Expr::Check(check.clone())),
@@ -223,10 +223,10 @@ impl Expr {
                     Err(format!("undefined: {name}"))
                 }
             }
-            Expr::Let(mut name, mut val) => match *name {
+            Expr::Let(name, val) => match &*name {
                 Expr::Variable(Generic(name, _)) => {
                     let val = infer!(val);
-                    if let Some(typ) = ctx.local.scope.get(&name) {
+                    if let Some(typ) = ctx.local.scope.get(name) {
                         if val != typ.solve(ctx) {
                             return Err(format!("{name}: {typ} != {val}"));
                         }
@@ -250,11 +250,11 @@ impl Expr {
                     }
                     match &ctx.global.table[name] {
                         (_, Object::Struct(layout)) => {
-                            let base = int!(layout.get_index_of(&key).unwrap());
+                            let base = int!(layout.get_index_of(key).unwrap());
                             expand!(Expr::Write(base, val.clone(), obj.clone()));
                         }
                         (_, Object::Enum(layout)) => {
-                            let tag = layout.get_index_of(&key).unwrap();
+                            let tag = layout.get_index_of(key).unwrap();
                             expand!(Expr::Block(vec![
                                 Expr::Write(int!(0), int!(tag), obj.clone()),
                                 Expr::Write(int!(8), val.clone(), obj.clone()),
@@ -281,7 +281,7 @@ impl Expr {
                 }
                 (typ, idx) => Err(format!("no index: {typ}[{idx}]")),
             },
-            Expr::Len(mut obj) => typing!(expand!(match infer!(obj) {
+            Expr::Len(obj) => typing!(expand!(match infer!(obj) {
                 Type::String => Expr::Call(Box::new(var!("strlen")), vec![*obj.clone()]),
                 Type::Array(_) => Expr::Read(int!(0), Type::Integer, obj),
                 typ => return Err(format!("no length: {typ}")),
@@ -350,7 +350,7 @@ impl Expr {
                 expand!(new!(Expr::Add(len.clone(), int!(1))));
                 typing!(Type::Array(Box::new(typ.clone())))
             }
-            Expr::Read(mut offset, _, mut addr) | Expr::Write(mut offset, _, mut addr) => {
+            Expr::Read(offset, _, addr) | Expr::Write(offset, _, addr) => {
                 infer!(addr);
                 let typ = match self {
                     Expr::Read(_, typ, _) => typ.clone(),
@@ -362,7 +362,7 @@ impl Expr {
                     typ => Err(format!("not address: {typ}")),
                 }
             }
-            Expr::Clone(mut expr) => {
+            Expr::Clone(expr) => {
                 let typ = infer!(expr);
                 let bound = Box::new(Expr::Add(len!(expr), int!(1)));
                 let (init, size) = match typ.clone() {
@@ -388,23 +388,21 @@ impl Expr {
                 expand!(*int!(if val { 1 } else { 0 }));
                 typing!(Type::Boolean)
             }
-            Expr::Add(mut lhs, mut rhs)
-            | Expr::Sub(mut lhs, mut rhs)
-            | Expr::Mul(mut lhs, mut rhs)
-            | Expr::Div(mut lhs, mut rhs) => op!(Type::Integer | Type::Float, lhs, rhs),
-            Expr::Mod(mut lhs, mut rhs) => {
+            Expr::Add(lhs, rhs)
+            | Expr::Sub(lhs, rhs)
+            | Expr::Mul(lhs, rhs)
+            | Expr::Div(lhs, rhs) => op!(Type::Integer | Type::Float, lhs, rhs),
+            Expr::Mod(lhs, rhs) => {
                 infer!(Expr::Div(lhs.clone(), rhs.clone()));
                 op!(Type::Integer, lhs, rhs)
             }
-            Expr::Eq(mut lhs, mut rhs)
-            | Expr::Ne(mut lhs, mut rhs)
-            | Expr::Gt(mut lhs, mut rhs)
-            | Expr::Lt(mut lhs, mut rhs)
-            | Expr::Ge(mut lhs, mut rhs)
-            | Expr::Le(mut lhs, mut rhs) => op!(Type::Integer, lhs, rhs, Type::Boolean),
-            Expr::And(mut lhs, mut rhs)
-            | Expr::Or(mut lhs, mut rhs)
-            | Expr::Xor(mut lhs, mut rhs) => {
+            Expr::Eq(lhs, rhs)
+            | Expr::Ne(lhs, rhs)
+            | Expr::Gt(lhs, rhs)
+            | Expr::Lt(lhs, rhs)
+            | Expr::Ge(lhs, rhs)
+            | Expr::Le(lhs, rhs) => op!(Type::Integer, lhs, rhs, Type::Boolean),
+            Expr::And(lhs, rhs) | Expr::Or(lhs, rhs) | Expr::Xor(lhs, rhs) => {
                 op!(Type::Boolean, lhs, rhs)
             }
             Expr::Not(rhs) => {
