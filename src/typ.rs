@@ -290,7 +290,7 @@ impl Expr {
             })),
             Expr::New(class) => {
                 let Type::Class(generic) = class.clone() else {
-                    return Err(format!("no constructor: {class}"));
+                    return Err(format!("undefined: {class}"));
                 };
                 let typ = class.mono(ctx, generic)?;
                 expand!(new!(*int!(typ.size(ctx) / 8)));
