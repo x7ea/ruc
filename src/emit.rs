@@ -298,6 +298,13 @@ macro_rules! transaction {
         ret
     }};
 }
+#[macro_export]
+macro_rules! rewrite {
+    ($x: expr) => {{
+        *self = $x.clone();
+        $x
+    }};
+}
 
 #[macro_export]
 macro_rules! new {
@@ -321,8 +328,8 @@ macro_rules! round {
 
 #[macro_export]
 macro_rules! map {
-    ($arr: block, $func: expr) => {{ $arr.iter().map($func).collect::<Result<Vec<_>, String>>() }};
-    ($arr: expr, $func: expr) => {{ $arr.iter().map($func).collect::<Vec<_>>() }};
+    ($arr: block, $f: expr) => {{ $arr.iter_mut().map($f).collect::<Result<Vec<_>, String>>() }};
+    ($arr: expr, $f: expr) => {{ $arr.iter().map($f).collect::<Vec<_>>() }};
 }
 #[macro_export]
 macro_rules! filter {
