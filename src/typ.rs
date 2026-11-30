@@ -388,11 +388,11 @@ impl Expr {
                 expand!(*int!(if val { 1 } else { 0 }));
                 typing!(Type::Boolean)
             }
-            Expr::Add(lhs, rhs)
-            | Expr::Sub(lhs, rhs)
-            | Expr::Mul(lhs, rhs)
-            | Expr::Div(lhs, rhs) => op!(Type::Integer | Type::Float, lhs, rhs),
-            Expr::Mod(lhs, rhs) => {
+            Expr::Add(mut lhs, mut rhs)
+            | Expr::Sub(mut lhs, mut rhs)
+            | Expr::Mul(mut lhs, mut rhs)
+            | Expr::Div(mut lhs, mut rhs) => op!(Type::Integer | Type::Float, lhs, rhs),
+            Expr::Mod(mut lhs, mut rhs) => {
                 infer!(Expr::Div(lhs.clone(), rhs.clone()));
                 op!(Type::Integer, lhs, rhs)
             }
