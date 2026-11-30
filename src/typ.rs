@@ -10,7 +10,7 @@ impl Define {
         }
     }
 
-    pub fn infer(&self, ctx: &mut Context) -> Result<(Type, Define), String> {
+    pub fn infer(&self, ctx: &mut Context) -> Result<Type, String> {
         match self {
             Define::Function((Generic(name, params), args), (body, ret)) if params.is_empty() => {
                 transaction!(ctx.local, {
@@ -36,7 +36,7 @@ impl Define {
             }
             _ => (),
         }
-        Ok((self.signature(), self.clone()))
+        Ok(self.signature())
     }
 
     fn signature(&self) -> Type {
