@@ -1,18 +1,13 @@
 use crate::*;
 
 impl Define {
-    pub fn declare(&self, ctx: &mut Context) {
-        if let Define::Declare((Generic(name, _), _), _)
-        | Define::Function((Generic(name, _), _), _)
-        | Define::Symbol(name, _) = self
-        {
-            ctx.global.lib.insert(name.clone(), self.signature());
-        }
-    }
-
-    pub fn infer(&mut self, ctx: &mut Context) -> Result<(Type, Define), String> {
-        match self {
-            Define::Function((Generic(name, params), args), (body, ret)) if params.is_empty() => {
+    pub fn infer(&self, ctx: &mut Context) -> Result<Type, String> {
+        match self.clone() {
+            Define::Function((Generic(name, params), args), (body, ret)) => {
+                ctx.global.lib.insert(name.clone(), self.signature());
+                if !params.is_empty() {
+                    return Ok(self.signature());
+                }
                 transaction!(ctx.local, {
                     ctx.local = Function {
                         scope: args.clone(),
@@ -25,18 +20,22 @@ impl Define {
                     }
                     ctx.table.insert(name.clone(), ctx.local.clone());
                     ctx.global.idx = 0;
-                })?;
+                })?
+            }
+            Define::Declare((Generic(name, _), _), _) => {
+                ctx.global.extrn.insert(name.clone());
+                ctx.global.lib.insert(name, self.signature());
             }
             Define::Class(Generic(name, args), layout) => {
                 let obj = (args.clone(), layout.clone());
-                ctx.global.table.insert(name.clone(), obj);
+                ctx.global.table.insert(name, obj);
             }
-            Define::Symbol(name, _) | Define::Declare((Generic(name, _), _), _) => {
-                ctx.global.extrn.insert(name.clone());
+            Define::Symbol(name, _) => {
+                ctx.global.lib.insert(name.clone(), self.signature());
+                ctx.global.extrn.insert(name);
             }
-            _ => (),
         }
-        Ok((self.signature(), self.clone()))
+        Ok(self.signature())
     }
 
     fn signature(&self) -> Type {
@@ -52,7 +51,7 @@ impl Define {
     }
 }
 
-impl Node {
+impl Expr {
     fn infer(&self, ctx: &mut Context) -> Result<Type, String> {
         macro_rules! infer {
             ($val: expr) => {{ $val.clone().infer(ctx)? }};
@@ -60,14 +59,14 @@ impl Node {
         macro_rules! typing {
             ($ret: expr) => {{
                 let typ = $ret.solve(ctx).clone();
-                ctx.local.typed.insert(self.id, typ.clone());
+                ctx.local.typed.insert(self.clone(), typ.clone());
                 Ok::<Type, String>(typ)
             }};
         }
         macro_rules! expand {
             ($val: expr) => {{
                 let val = $val.clone();
-                ctx.local.expand.insert(self.id, val.clone());
+                ctx.local.expand.insert(self.clone(), val.clone());
                 infer!(val)
             }};
         }
@@ -79,7 +78,7 @@ impl Node {
                     ($typ, ret @ $typ) => typing!(ret.clone()),
                     (typ, _) => typing!(expand!(Expr::Call(
                         Box::new(method!(&typ, op)),
-                        vec![*$lhs.clone(), *$rhs.clone()],
+                        vec![*$lhs, *$rhs],
                     ))),
                 }
             }};
@@ -88,9 +87,9 @@ impl Node {
         let temp = Box::new(var!(format!("temp_{}", ctx.global.idx)));
         ctx.global.idx += 1;
 
-        match *self.ast.clone() {
-            Expr::Print(is_output, mut args) => {
-                let fmt = map!({ &mut args }, |x| x.fmtgen(ctx))?.concat();
+        match self.clone() {
+            Expr::Print(is_output, args) => {
+                let (fmt, args) = map!({ args }, |x| x.fmtgen(ctx))?.into_iter().unzip();
                 let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
                 typing!(expand!(Expr::Call(
                     Box::new(var!(["g_strdup_printf", "printf"][is_output as usize])),
@@ -156,12 +155,9 @@ impl Node {
                 };
                 let inc = Box::new(Expr::Add(temp.clone(), int!(1)));
                 let each = Box::new(Expr::Block(vec![
-                    Expr::Let(
-                        cnt.clone(),
-                        Box::new(Expr::Index(arr.clone(), temp.clone())),
-                    ),
+                    Expr::Let(cnt, Box::new(Expr::Index(arr.clone(), temp.clone()))),
                     Expr::Let(temp.clone(), inc),
-                    *body.clone(),
+                    *body,
                 ]));
                 typing!(expand!(Expr::Block(vec![
                     Expr::Let(temp.clone(), int!(0)),
@@ -211,7 +207,7 @@ impl Node {
                     let name = name.class(&class.remove_generic());
                     if ctx.global.lib.contains_key(&name) {
                         args.append(&mut class.generic_args());
-                        return typing!(expand!(Expr::Variable(Generic(name, args.to_vec()))));
+                        return typing!(expand!(Expr::Variable(Generic(name, args))));
                     }
                     ctx.local.class = None;
                 }
@@ -219,7 +215,9 @@ impl Node {
                     let args = if name.is_generic() { vec![] } else { args };
                     let var = Expr::Variable(Generic(name.clone(), map!(args, |x| x.solve(ctx))));
                     ctx.local.used.insert(name.clone());
-                    (self != &var).then(|| Ok::<_, String>(expand!(var)));
+                    if self != &var {
+                        ctx.local.expand.insert(self.clone(), var);
+                    }
                     typing!(typ.mono(ctx, Generic(name, args))?)
                 } else if let Some(typ) = ctx.local.scope.get(&name) {
                     typing!(typ.solve(ctx))
@@ -292,7 +290,7 @@ impl Node {
             })),
             Expr::New(class) => {
                 let Type::Class(generic) = class.clone() else {
-                    return Err(format!("undefined: {class}"));
+                    return Err(format!("no constructor: {class}"));
                 };
                 let typ = class.mono(ctx, generic)?;
                 expand!(new!(*int!(typ.size(ctx) / 8)));
@@ -334,7 +332,7 @@ impl Node {
                 typing!(typ.solve(ctx))
             }
             Expr::Check(expr) => {
-                if let Expr::Member(obj, key) = &*expr.clone()
+                if let Expr::Member(obj, key) = &*expr
                     && let Type::Class(Generic(name, _)) = &infer!(obj)
                     && let Some((_, Object::Enum(layout))) = ctx.global.table.get(name)
                 {
@@ -351,7 +349,7 @@ impl Node {
                 }
             }
             Expr::Init(typ, len) => {
-                expand!(new!(Expr::Add(len.clone(), int!(1))));
+                expand!(new!(Expr::Add(len, int!(1))));
                 typing!(Type::Array(Box::new(typ.clone())))
             }
             Expr::Read(offset, _, addr) | Expr::Write(offset, _, addr) => {
@@ -374,7 +372,7 @@ impl Node {
                     Type::Class(_) => (Expr::New(typ.clone()), *int!(typ.size(ctx))),
                     typ => return Err(format!("not clonable: {typ}")),
                 };
-                let arg = vec![*temp.clone(), *expr.clone(), size];
+                let arg = vec![*temp.clone(), *expr, size];
                 typing!(expand!(Expr::Block(vec![
                     Expr::Let(temp.clone(), Box::new(init)),
                     Expr::Call(Box::new(var!("memcpy", typ.clone())), arg),
@@ -410,23 +408,20 @@ impl Node {
                 op!(Type::Boolean, lhs, rhs)
             }
             Expr::Not(rhs) => {
-                let lhs = &Box::new(Expr::Null(Type::Boolean));
+                let lhs = Box::new(Expr::Null(Type::Boolean));
                 op!(Type::Boolean, lhs, rhs)
             }
         }
     }
 
-    fn fmtgen(&mut self, ctx: &mut Context) -> Result<String, String> {
+    fn fmtgen(&self, ctx: &mut Context) -> Result<(String, Expr), String> {
         macro_rules! custom {
-            ($fmter: expr) => {{
-                *self = Expr::Call(Box::new($fmter), vec![self.clone()]);
-                self.fmtgen(ctx)
-            }};
+            ($fmter: expr) => {{ Expr::Call(Box::new($fmter), vec![self.clone()]).fmtgen(ctx) }};
         }
         match self.infer(ctx)? {
-            Type::Integer => Ok(String::from("%ld")),
-            Type::String => Ok(String::from("%s")),
-            Type::Float => Ok(String::from("%g")),
+            Type::Integer => Ok((String::from("%ld"), self.clone())),
+            Type::String => Ok((String::from("%s"), self.clone())),
+            Type::Float => Ok((String::from("%g"), self.clone())),
             Type::Array(typ) => custom!(var!("Vec", *typ)),
             typ => custom!(method!(typ, "print")),
         }
@@ -458,7 +453,7 @@ impl Type {
                 transaction!(ctx.global.alias, {
                     ctx.global.alias = alias.clone();
                     if let Define::Function(_, _) = unify {
-                        (typ, unify) = unify.infer(ctx)?;
+                        typ = unify.infer(ctx)?;
                     }
                     ctx.local.used.insert(mangle.clone());
                     ctx.global.def.insert(mangle, unify.clone());
@@ -466,7 +461,6 @@ impl Type {
             }
             Type::Class(Generic(ref name, args)) => {
                 let Some((params, table)) = ctx.global.table.get(name) else {
-                    dbg!(&ctx.global.table);
                     return Err(format!("undefined: {name}"));
                 };
                 let (Object::Enum(mut layout) | Object::Struct(mut layout)) = table.clone();
