@@ -55,7 +55,7 @@ impl Define {
 impl Expr {
     fn infer(&mut self, ctx: &mut Context) -> Result<Type, String> {
         macro_rules! infer {
-            ($val: expr) => {{ $val.clone().infer(ctx)? }};
+            ($val: expr) => {{ $val.infer(ctx)? }};
         }
         macro_rules! typing {
             ($ret: expr) => {{
@@ -71,7 +71,7 @@ impl Expr {
             ($typ: pat, $lhs: expr, $rhs: expr) => {{
                 let op = &self.as_ref().to_lowercase();
                 match (infer!($lhs), infer!($rhs)) {
-                    (lhs, rhs) if lhs != rhs => Err(format!("{op} term: {lhs} != {rhs}")),
+                    (mut lhs, mut rhs) if lhs != rhs => Err(format!("{op} term: {lhs} != {rhs}")),
                     ($typ, ret @ $typ) => typing!(ret.clone()),
                     (typ, _) => typing!(expand!(Expr::Call(
                         Box::new(method!(&typ, op)),
@@ -103,8 +103,8 @@ impl Expr {
                 }
                 match (infer!(cond), infer!(then), els) {
                     (Type::Boolean, lhs, Some(rhs)) => match (lhs, infer!(rhs)) {
-                        (lhs, rhs) if lhs == rhs => typing!(lhs),
-                        (lhs, rhs) => Err(format!("if-else term: {lhs} != {rhs}")),
+                        (mut lhs, mut rhs) if lhs == rhs => typing!(lhs),
+                        (mut lhs, mut rhs) => Err(format!("if-else term: {lhs} != {rhs}")),
                     },
                     (Type::Boolean, _, None) => typing!(Type::Void),
                     (typ, _, _) => Err(format!("if-else test: Bool != {typ}")),
@@ -388,21 +388,23 @@ impl Expr {
                 expand!(*int!(if val { 1 } else { 0 }));
                 typing!(Type::Boolean)
             }
-            Expr::Add(lhs, rhs)
-            | Expr::Sub(lhs, rhs)
-            | Expr::Mul(lhs, rhs)
-            | Expr::Div(lhs, rhs) => op!(Type::Integer | Type::Float, lhs, rhs),
-            Expr::Mod(lhs, rhs) => {
+            Expr::Add(mut lhs, mut rhs)
+            | Expr::Sub(mut lhs, mut rhs)
+            | Expr::Mul(mut lhs, mut rhs)
+            | Expr::Div(mut lhs, mut rhs) => op!(Type::Integer | Type::Float, lhs, rhs),
+            Expr::Mod(mut lhs, mut rhs) => {
                 infer!(Expr::Div(lhs.clone(), rhs.clone()));
                 op!(Type::Integer, lhs, rhs)
             }
-            Expr::Eq(lhs, rhs)
-            | Expr::Ne(lhs, rhs)
-            | Expr::Gt(lhs, rhs)
-            | Expr::Lt(lhs, rhs)
-            | Expr::Ge(lhs, rhs)
-            | Expr::Le(lhs, rhs) => op!(Type::Integer, lhs, rhs, Type::Boolean),
-            Expr::And(lhs, rhs) | Expr::Or(lhs, rhs) | Expr::Xor(lhs, rhs) => {
+            Expr::Eq(mut lhs, mut rhs)
+            | Expr::Ne(mut lhs, mut rhs)
+            | Expr::Gt(mut lhs, mut rhs)
+            | Expr::Lt(mut lhs, mut rhs)
+            | Expr::Ge(mut lhs, mut rhs)
+            | Expr::Le(mut lhs, mut rhs) => op!(Type::Integer, lhs, rhs, Type::Boolean),
+            Expr::And(mut lhs, mut rhs)
+            | Expr::Or(mut lhs, mut rhs)
+            | Expr::Xor(mut lhs, mut rhs) => {
                 op!(Type::Boolean, lhs, rhs)
             }
             Expr::Not(rhs) => {
