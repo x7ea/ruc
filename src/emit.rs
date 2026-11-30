@@ -181,7 +181,7 @@ impl Expr {
                 }
                 _ => unreachable!(),
             },
-            Expr::Init(_, len) => {
+            Expr::Init(_typ, len) => {
                 let (len, new) = (emit!(len), emit!(new!(Expr::Add(len.clone(), int!(1)))));
                 format!("{new}\tpush rax\n{len}\tmov r10, rax\n\tpop rax\n\tmov qword [rax], r10\n")
             }
