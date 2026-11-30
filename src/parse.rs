@@ -106,10 +106,10 @@ impl Node {
                 let ret = Node::parse(&ret)?;
                 if let(key, bind)) = split!(&head.trim(), SPACE) {
                     let name = Name::new(&key.to_lowercase())?;
-                    return(name, Some(Node::parse(&bind)?), ret);
-                }
+                    (name, Some(Node::parse(&bind)?), ret);
+                }else{
                (Name::new(&head.to_lowercase())?, None, ret)
-            });
+            }});
            Expr::Match(parse!(&expr), pats)
         } else if let Some(src) = src.strip_prefix("while ") {
             let (cond, body) = split!(src, "do")?;
@@ -172,7 +172,7 @@ impl Node {
            Expr::Check(parse!(class))
         } else if let Ok((array, index)) = surround!(src, "[", "]") {
            Expr::Index(parse!(&array), parse!(&index))
-        } else if let(obj, key)= rsplit!(src, ".") {
+        } else if let Ok(obj, key)= rsplit!(src, ".") {
             let obj = Node::parse(&obj)?;
             if let Ok(Expr::Call(func, arg)) = Node::parse(&key) {
                 return Expr::Call(func.clone(), [vec![obj], arg].concat())
