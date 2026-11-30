@@ -44,16 +44,10 @@ pub enum Define {
     Class(Generic, Object),
 }
 
-#[derive(Debug, Clone, Hash, PartialEq, Eq)]
-pub struct Node {
-    id: usize,
-    ast: Box<Expr>,
-}
-
 #[derive(Debug, Clone, Hash, PartialEq, Eq, AsRefStr)]
 pub enum Expr {
-    Print(bool, Vec<Node>),
-    Block(Vec<Node>),
+    Print(bool, Vec<Expr>),
+    Block(Vec<Expr>),
     // Literal
     Integer(i64),
     Float(Float<f64>),
@@ -62,46 +56,46 @@ pub enum Expr {
     Null(Type),
     // Reference
     Variable(Generic),
-    Let(Node, Node),
-    Call(Node, Vec<Node>),
-    Return(Node),
+    Let(Box<Expr>, Box<Expr>),
+    Call(Box<Expr>, Vec<Expr>),
+    Return(Box<Expr>),
     // Array
-    Array(Vec1<Node>),
-    Index(Node, Node),
-    Len(Node),
+    Array(Vec1<Expr>),
+    Index(Box<Expr>, Box<Expr>),
+    Len(Box<Expr>),
     // Object
     New(Type),
-    Enum(Type, Name, Node),
-    Member(Node, Name),
-    Check(Node),
+    Enum(Type, Name, Box<Expr>),
+    Member(Box<Expr>, Name),
+    Check(Box<Expr>),
     // Control
-    If(Node, Node, Option<Node>),
-    Match(Node, Vec<(Name, Option<Node>, Node)>),
-    For(Node, Node, Node),
-    While(Node, Node),
+    If(Box<Expr>, Box<Expr>, Option<Box<Expr>>),
+    Match(Box<Expr>, Vec<(Name, Option<Expr>, Expr)>),
+    For(Box<Expr>, Box<Expr>, Box<Expr>),
+    While(Box<Expr>, Box<Expr>),
     // Operator
-    Add(Node, Node),
-    Sub(Node, Node),
-    Mul(Node, Node),
-    Div(Node, Node),
-    Mod(Node, Node),
+    Add(Box<Expr>, Box<Expr>),
+    Sub(Box<Expr>, Box<Expr>),
+    Mul(Box<Expr>, Box<Expr>),
+    Div(Box<Expr>, Box<Expr>),
+    Mod(Box<Expr>, Box<Expr>),
     // Compare
-    Eq(Node, Node),
-    Ne(Node, Node),
-    Gt(Node, Node),
-    Lt(Node, Node),
-    Ge(Node, Node),
-    Le(Node, Node),
+    Eq(Box<Expr>, Box<Expr>),
+    Ne(Box<Expr>, Box<Expr>),
+    Gt(Box<Expr>, Box<Expr>),
+    Lt(Box<Expr>, Box<Expr>),
+    Ge(Box<Expr>, Box<Expr>),
+    Le(Box<Expr>, Box<Expr>),
     // Logical
-    And(Node, Node),
-    Or(Node, Node),
-    Xor(Node, Node),
-    Not(Node),
+    And(Box<Expr>, Box<Expr>),
+    Or(Box<Expr>, Box<Expr>),
+    Xor(Box<Expr>, Box<Expr>),
+    Not(Box<Expr>),
     // Low-layer IR
-    Clone(Node),
-    Init(Type, Node),
-    Read(Node, Type, Node),
-    Write(Node, Node, Node),
+    Clone(Box<Expr>),
+    Init(Type, Box<Expr>),
+    Read(Box<Expr>, Type, Box<Expr>),
+    Write(Box<Expr>, Box<Expr>, Box<Expr>),
 }
 
 #[derive(Clone, Default, Eq, Hash, Unwrap, AsRefStr)]
@@ -155,8 +149,8 @@ pub struct Global {
 pub struct Function {
     var: IndexMap<Name, Type>,
     scope: IndexMap<Name, Type>,
-    typed: IndexMap<usize, Type>,
-    expand: IndexMap<usize, Node>,
+    typed: IndexMap<Expr, Type>,
+    expand: IndexMap<Expr, Expr>,
     used: IndexSet<Name>,
     class: Option<Type>,
     ret: Type,
