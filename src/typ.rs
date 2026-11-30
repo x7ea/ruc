@@ -302,7 +302,7 @@ impl Expr {
                 let typ = infer!(obj);
                 let Type::Class(name) = &typ else {
                     return match key.to_string().as_str() {
-                        "len" => typing!(expand!(Expr::Len(*obj))),
+                        "len" => typing!(expand!(Expr::Len(obj))),
                         key => Err(format!("undefined: {typ}.{key}")),
                     };
                 };
