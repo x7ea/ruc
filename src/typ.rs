@@ -296,14 +296,17 @@ impl Expr {
             }
             Expr::Enum(typ, key, val) => {
                 let init = Expr::Let(temp.clone(), Box::new(Expr::New(typ.clone())));
-                let acc = Expr::Let(Box::new(Expr::Member(temp.clone(), key.clone())), *val);
+                let acc = Expr::Let(
+                    Box::new(Expr::Member(temp.clone(), key.clone())),
+                    val.clone(),
+                );
                 typing!(expand!(Expr::Block(vec![init, acc, *temp])))
             }
-            Expr::Member(obj, ref key) => {
+            Expr::Member(obj, key) => {
                 let typ = infer!(obj);
                 let Type::Class(name) = &typ else {
                     return match key.to_string().as_str() {
-                        "len" => typing!(expand!(Expr::Len(obj))),
+                        "len" => typing!(expand!(Expr::Len(obj.clone()))),
                         key => Err(format!("undefined: {typ}.{key}")),
                     };
                 };
@@ -388,27 +391,25 @@ impl Expr {
                 expand!(*int!(if *val { 1 } else { 0 }));
                 typing!(Type::Boolean)
             }
-            Expr::Add(mut lhs, mut rhs)
-            | Expr::Sub(mut lhs, mut rhs)
-            | Expr::Mul(mut lhs, mut rhs)
-            | Expr::Div(mut lhs, mut rhs) => op!(Type::Integer | Type::Float, lhs, rhs),
-            Expr::Mod(mut lhs, mut rhs) => {
+            Expr::Add(lhs, rhs)
+            | Expr::Sub(lhs, rhs)
+            | Expr::Mul(lhs, rhs)
+            | Expr::Div(lhs, rhs) => op!(Type::Integer | Type::Float, lhs, rhs),
+            Expr::Mod(lhs, rhs) => {
                 infer!(Expr::Div(lhs.clone(), rhs.clone()));
                 op!(Type::Integer, lhs, rhs)
             }
-            Expr::Eq(mut lhs, mut rhs)
-            | Expr::Ne(mut lhs, mut rhs)
-            | Expr::Gt(mut lhs, mut rhs)
-            | Expr::Lt(mut lhs, mut rhs)
-            | Expr::Ge(mut lhs, mut rhs)
-            | Expr::Le(mut lhs, mut rhs) => op!(Type::Integer, lhs, rhs, Type::Boolean),
-            Expr::And(mut lhs, mut rhs)
-            | Expr::Or(mut lhs, mut rhs)
-            | Expr::Xor(mut lhs, mut rhs) => {
+            Expr::Eq(lhs, rhs)
+            | Expr::Ne(lhs, rhs)
+            | Expr::Gt(lhs, rhs)
+            | Expr::Lt(lhs, rhs)
+            | Expr::Ge(lhs, rhs)
+            | Expr::Le(lhs, rhs) => op!(Type::Integer, lhs, rhs, Type::Boolean),
+            Expr::And(lhs, rhs) | Expr::Or(lhs, rhs) | Expr::Xor(lhs, rhs) => {
                 op!(Type::Boolean, lhs, rhs)
             }
             Expr::Not(rhs) => {
-                let lhs = &Box::new(Expr::Null(Type::Boolean));
+                let lhs = &mut Box::new(Expr::Null(Type::Boolean));
                 op!(Type::Boolean, lhs, rhs)
             }
         }
