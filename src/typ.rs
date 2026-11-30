@@ -2,37 +2,36 @@ use crate::*;
 
 impl Define {
     pub fn infer(&mut self, ctx: &mut Context) -> Result<(Type, Define), String> {
-        match (self.signature(), &self) {
-            (sig, Define::Function((Generic(name, params), args), (body, ret))) => {
-                ctx.global.lib.insert(name.clone(), sig.clone());
-                if !params.is_empty() {
-                    return Ok((sig, self.clone()));
+        match self {
+            Define::Function((Generic(name, params), args), (body, ret)) => {
+                ctx.global.lib.insert(name.clone(), self.signature());
+                if params.is_empty() {
+                    transaction!(ctx.local, {
+                        ctx.local = Function {
+                            scope: args.clone(),
+                            ret: ret.solve(ctx),
+                            ..Function::default()
+                        };
+                        let val = body.infer(ctx)?;
+                        if ctx.local.ret != val {
+                            return Err(format!("return: {ret} != {val}"));
+                        }
+                        ctx.table.insert(name.clone(), ctx.local.clone());
+                        ctx.global.idx = 0;
+                    })?
                 }
-                transaction!(ctx.local, {
-                    ctx.local = Function {
-                        scope: args.clone(),
-                        ret: ret.solve(ctx),
-                        ..Function::default()
-                    };
-                    let val = body.infer(ctx)?;
-                    if ctx.local.ret != val {
-                        return Err(format!("return: {ret} != {val}"));
-                    }
-                    ctx.table.insert(name.clone(), ctx.local.clone());
-                    ctx.global.idx = 0;
-                })?
             }
-            (sig, Define::Declare((Generic(name, _), _), _)) => {
-                ctx.global.lib.insert(name.clone(), sig);
+            Define::Declare((Generic(name, _), _), _) => {
                 ctx.global.extrn.insert(name.clone());
+                ctx.global.lib.insert(name.clone(), self.signature());
             }
-            (_, Define::Class(Generic(name, args), layout)) => {
+            Define::Class(Generic(name, args), layout) => {
                 let obj = (args.clone(), layout.clone());
                 ctx.global.table.insert(name.clone(), obj);
             }
-            (sig, Define::Symbol(name, _)) => {
+            Define::Symbol(name, _) => {
                 ctx.global.extrn.insert(name.clone());
-                ctx.global.lib.insert(name.clone(), sig);
+                ctx.global.lib.insert(name.clone(), self.signature());
             }
         }
         Ok((self.signature(), self.clone()))
