@@ -87,7 +87,7 @@ impl Expr {
 
         match self.clone() {
             Expr::Print(is_output, args) => {
-                let (fmt, args) = map!({ args }, |x| x.fmtgen(ctx))?.into_iter().unzip();
+                let fmt = map!({ args }, |x| x.fmtgen(ctx))?;
                 let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
                 typing!(expand!(Expr::Call(
                     Box::new(var!(["g_strdup_printf", "printf"][is_output as usize])),
@@ -412,14 +412,17 @@ impl Expr {
         }
     }
 
-    fn fmtgen(&mut self, ctx: &mut Context) -> Result<(String, Expr), String> {
+    fn fmtgen(&mut self, ctx: &mut Context) -> Result<String, String> {
         macro_rules! custom {
-            ($fmter: expr) => {{ Expr::Call(Box::new($fmter), vec![self.clone()]).fmtgen(ctx) }};
+            ($fmter: expr) => {{
+                *self = Expr::Call(Box::new($fmter), vec![self.clone()]);
+                self.fmtgen(ctx)
+            }};
         }
         match self.infer(ctx)? {
-            Type::Integer => Ok((String::from("%ld"), self.clone())),
-            Type::String => Ok((String::from("%s"), self.clone())),
-            Type::Float => Ok((String::from("%g"), self.clone())),
+            Type::Integer => Ok(String::from("%ld")),
+            Type::String => Ok(String::from("%s")),
+            Type::Float => Ok(String::from("%g")),
             Type::Array(typ) => custom!(var!("Vec", *typ)),
             typ => custom!(method!(typ, "print")),
         }
