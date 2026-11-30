@@ -153,7 +153,7 @@ impl Node {
         } else if src == "()" {
            Expr::Null(Type::Void)
         } else if let Some(expr) = surround!("(", src, ")") {
-            Node::parse(expr)
+            Expr::parse(expr)
         } else if let Some(arr) = surround!("[", src, "]") {
             if let Ok((typ, len)) = split!(arr, ";") {
                  Expr::Init(Type::parse(&typ)?, parse!(&len));
