@@ -1,12 +1,12 @@
 use crate::*;
 
 impl Define {
-    pub fn infer(&self, ctx: &mut Context) -> Result<Type, String> {
+    pub fn infer(&self, ctx: &mut Context) -> Result<(Type, Define), String> {
         match self.clone() {
             Define::Function((Generic(name, params), args), (body, ret)) => {
                 ctx.global.lib.insert(name.clone(), self.signature());
                 if !params.is_empty() {
-                    return Ok(self.signature());
+                    return Ok((self.signature(), self.clone()));
                 }
                 transaction!(ctx.local, {
                     ctx.local = Function {
@@ -35,7 +35,7 @@ impl Define {
                 ctx.global.extrn.insert(name);
             }
         }
-        Ok(self.signature())
+        Ok((self.signature(), self.clone()))
     }
 
     fn signature(&self) -> Type {
@@ -453,7 +453,7 @@ impl Type {
                 transaction!(ctx.global.alias, {
                     ctx.global.alias = alias.clone();
                     if let Define::Function(_, _) = unify {
-                        typ = unify.infer(ctx)?;
+                        (typ, unify) = unify.infer(ctx)?;
                     }
                     ctx.local.used.insert(mangle.clone());
                     ctx.global.def.insert(mangle, unify.clone());
