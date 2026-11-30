@@ -131,10 +131,10 @@ impl Expr {
                 typing!(expand!(expr))
             }
             Expr::While(cond, body) => {
-                if let Expr::Let(bind, check) = *cond.clone() {
+                if let Expr::Let(bind, check) = *cond {
                     return typing!(expand!(Expr::While(
                         Box::new(Expr::Check(check.clone())),
-                        Box::new(Expr::Block(vec![Expr::Let(bind, check), **body])),
+                        Box::new(Expr::Block(vec![Expr::Let(bind, check), *body])),
                     )));
                 }
                 match infer!(cond) {
