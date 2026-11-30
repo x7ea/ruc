@@ -82,24 +82,23 @@ impl Node {
         macro_rules! parse {
             ($src: expr) => {{ Node::parse(&$src)? }};
         }
-       Node::new(if let Some(src) = src.strip_prefix("print ") {
-           Expr::Print(true, serial!(src, Node::parse)))
+      Ok( Node::new(if let Some(src) = src.strip_prefix("print ") {
+           Expr::Print(true, serial!(src, Node::parse))
         } else if let Some(src) = src.strip_prefix("format ") {
-           Expr::Print(false, serial!(src, Node::parse)))
+           Expr::Print(false, serial!(src, Node::parse))
         } else if let Some(src) = src.strip_prefix("let ") {
-            if let(name, val)) = split!(src, "=") {
+            if let Ok((name, val)) = split!(src, "=") {
                 returnExpr::Let(parse!(&name), parse!(&val)));
             }
             let (name, typ) = split!(src, ":")?;
             let typ = Box::new(Expr::Null(Type::parse(&typ)?));
-           Expr::Let(parse!(&name), typ))
+           Expr::Let(parse!(&name), typ)
         } else if let Some(src) = src.strip_prefix("if ") {
             let (cond, body) = split!(src, "then")?;
-            if let(then, els)) = split!(&body, "else") {
-               Expr::If(parse!(&cond), parse!(&then), Some(parse!(&els))))
+            if let Ok((then, els)) = split!(&body, "else") {
+               Expr::If(parse!(&cond), parse!(&then), Some(parse!(&els)))
             } else {
-               Expr::If(parse!(&cond), parse!(&body), None))
-            }
+               Expr::If(parse!(&cond), parse!(&body), None)}
         } else if let Some(src) = src.strip_prefix("match ") {
             let (expr, pats) = surround!(src, "{", "}")?;
             let pats = serial!(&pats, |src| {
@@ -107,9 +106,9 @@ impl Node {
                 let ret = Node::parse(&ret)?;
                 if let(key, bind)) = split!(&head.trim(), SPACE) {
                     let name = Name::new(&key.to_lowercase())?;
-                    return(name, Some(Node::parse(&bind)?), ret));
+                    return(name, Some(Node::parse(&bind)?), ret);
                 }
-               (Name::new(&head.to_lowercase())?, None, ret))
+               (Name::new(&head.to_lowercase())?, None, ret)
             });
            Expr::Match(parse!(&expr), pats)
         } else if let Some(src) = src.strip_prefix("while ") {
@@ -118,7 +117,7 @@ impl Node {
         } else if let Some(src) = src.strip_prefix("for ") {
             let (head, body) = split!(src, "do")?;
             let (counter, array) = split!(&head, "=")?;
-            Expr::For(parse!(&counter), parse!(&array), parse!(&body)))
+            Expr::For(parse!(&counter), parse!(&array), parse!(&body))
         } else if let Some(class) = src.strip_prefix("new ") {
             Expr::New(Type::parse(class)?)
         } else if let Some(expr) = src.strip_prefix("clone ") {
@@ -126,7 +125,7 @@ impl Node {
         } else if let Some(expr) = src.strip_prefix("return ") {
            Expr::Return(parse!(expr))
         } else if src == "return" {
-           Expr::Return(Box::new(Expr::Null(Type::Void))))
+           Expr::Return(Box::new(Expr::Null(Type::Void)))
         } else if let Some(x) = surround!("{", src, "}") {
             let mut block = vec![];
             for line in lexer(x, "\n")? {
@@ -157,7 +156,7 @@ impl Node {
             Node::parse(expr)
         } else if let Some(arr) = surround!("[", src, "]") {
             if let Ok((typ, len)) = split!(arr, ";") {
-                returnExpr::Init(Type::parse(&typ)?, parse!(&len)));
+                returnExpr::Init(Type::parse(&typ)?, parse!(&len));
             }
             let Ok(arr) = serial!(arr, Node::parse).try_into() else {
                 return Err(format!("empty array: {src}"));
