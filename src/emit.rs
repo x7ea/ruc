@@ -116,7 +116,7 @@ impl Expr {
         match self {
             Expr::If(cond, then, None) => {
                 let (l1, cond, then) = (label!(), emit!(cond), emit!(then));
-                format!("{cond}\tcmp rax, 0\n\tje {l1}\n{then}{a}:\n")
+                format!("{cond}\tcmp rax, 0\n\tje {l1}\n{then}{l1}:\n")
             }
             Expr::If(cond, then, Some(els)) => {
                 let (l1, l2) = (label!(), label!());
@@ -124,8 +124,8 @@ impl Expr {
                 format!("{cond}\tcmp rax, 0\n\tje {l1}\n{then}\tjmp {l2}\n{l1}:\n{els}{l2}:\n")
             }
             Expr::While(test, body) => {
-                let (_, a, b, test, body) = (code!(), label!(), label!(), emit!(test), emit!(body));
-                format!("{a}:\n{test}\tcmp rax, 0\n\tje {b}\n{body}\tjmp {a}\n{b}:\n")
+                let (l1, l2, test, body) = (label!(), label!(), emit!(test), emit!(body));
+                format!("{l1}:\n{test}\tcmp rax, 0\n\tje {l2}\n{body}\tjmp {l1}\n{l2}:\n")
             }
             Expr::Block(lines) => map!(&lines, |code| emit!(code)).concat(),
             Expr::Return(val) => format!("{}\tleave\n\tret\n", emit!(val)),
