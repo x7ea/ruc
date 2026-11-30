@@ -10,7 +10,7 @@ impl Define {
         }
     }
 
-    pub fn infer(&mut self, ctx: &mut Context) -> Result<(Type, Define), String> {
+    pub fn infer(&self, ctx: &mut Context) -> Result<(Type, Define), String> {
         match self {
             Define::Function((Generic(name, params), args), (body, ret)) if params.is_empty() => {
                 transaction!(ctx.local, {
