@@ -85,13 +85,13 @@ impl Expr {
         let temp = Box::new(var!(format!("temp_{}", ctx.global.idx)));
         ctx.global.idx += 1;
 
-        match self.clone() {
+        match self {
             Expr::Print(is_output, args) => {
                 let fmt = map!({ args }, |x| x.fmtgen(ctx))?.concat();
-                let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
+                let fmt = Expr::String(if *is_output { fmt + "\\n" } else { fmt });
                 typing!(expand!(Expr::Call(
-                    Box::new(var!(["g_strdup_printf", "printf"][is_output as usize])),
-                    [vec![fmt], args].concat(),
+                    Box::new(var!(["g_strdup_printf", "printf"][*is_output as usize])),
+                    [vec![fmt], *args].concat(),
                 )))
             }
             Expr::If(cond, then, els) => {
