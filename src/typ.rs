@@ -396,13 +396,15 @@ impl Expr {
                 infer!(Expr::Div(lhs.clone(), rhs.clone()));
                 op!(Type::Integer, lhs, rhs)
             }
-            Expr::Eq(lhs, rhs)
-            | Expr::Ne(lhs, rhs)
-            | Expr::Gt(lhs, rhs)
-            | Expr::Lt(lhs, rhs)
-            | Expr::Ge(lhs, rhs)
-            | Expr::Le(lhs, rhs) => op!(Type::Integer, lhs, rhs, Type::Boolean),
-            Expr::And(lhs, rhs) | Expr::Or(lhs, rhs) | Expr::Xor(lhs, rhs) => {
+            Expr::Eq(mut lhs, mut rhs)
+            | Expr::Ne(mut lhs, mut rhs)
+            | Expr::Gt(mut lhs, mut rhs)
+            | Expr::Lt(mut lhs, mut rhs)
+            | Expr::Ge(mut lhs, mut rhs)
+            | Expr::Le(mut lhs, mut rhs) => op!(Type::Integer, lhs, rhs, Type::Boolean),
+            Expr::And(mut lhs, mut rhs)
+            | Expr::Or(mut lhs, mut rhs)
+            | Expr::Xor(mut lhs, mut rhs) => {
                 op!(Type::Boolean, lhs, rhs)
             }
             Expr::Not(rhs) => {
