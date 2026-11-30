@@ -282,7 +282,7 @@ impl Expr {
             },
             Expr::Len(obj) => typing!(expand!(match infer!(obj) {
                 Type::String => Expr::Call(Box::new(var!("strlen")), vec![*obj.clone()]),
-                Type::Array(_) => Expr::Read(int!(0), Type::Integer, *obj),
+                Type::Array(_) => Expr::Read(int!(0), Type::Integer, obj),
                 typ => return Err(format!("no length: {typ}")),
             })),
             Expr::New(class) => {
