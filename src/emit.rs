@@ -1,7 +1,7 @@
 use crate::*;
 
 impl Define {
-    pub fn compile(program: &[Define]) -> Result<String, String> {
+    pub fn compile(mut program: &[Define]) -> Result<String, String> {
         macro_rules! name {
             ($define: expr) => {
                 match $define.clone() {
@@ -14,12 +14,8 @@ impl Define {
         }
         let ctx = &mut Context::default();
         ctx.global.def = program.iter().map(|x| (name!(x), x.clone())).collect();
-        let _ = map!(ctx.global.def.clone(), |(_, func)| func.declare(ctx));
 
-        for (name, mut define) in ctx.global.def.clone() {
-            let (_, transformed) = define.infer(ctx)?;
-            ctx.global.def.insert(name, transformed);
-        }
+        let _typ = map!({ &mut program }, |define| define.infer(ctx))?;
         let valid = Define::reach(&Name::new("main")?, ctx);
         ctx.global.used = valid.into_iter().collect();
 
@@ -86,13 +82,20 @@ impl Expr {
         macro_rules! emit {
             ($ast: expr) => {{ $ast.clone().emit(ctx) }};
         }
+        macro_rules! code {
+            () => {
+                if let Some(expr) = ctx.local.expand.get(self) {
+                    return emit!(expr);
+                }
+            };
+        }
         macro_rules! op {
             ($asm: literal, $lhs: expr, $rhs: expr) => {{
                 let [n, m, asm] = [emit!($lhs), emit!($rhs), $asm.to_string()];
                 match typ!(&**$rhs) {
                     Type::Integer | Type::Boolean => format!("{n}\tpush rax\n{m}\tmov r10, rax\n\tpop rax\n\t{} rax, r10\n", asm.replace("mul", "imul")),
                     Type::Float => format!("{n}\tsub rsp, 8\n\tmovsd [rsp], xmm0\n{m}\tmovsd xmm1, xmm0\n\tmovsd xmm0, [rsp]\n\tadd rsp, 8\n\t{asm}sd xmm0, xmm1\n"),
-                    _ => unreachable!(),
+                    _ => emit!(expr!(self)),
                 }
             }};
         }
@@ -112,20 +115,23 @@ impl Expr {
         macro_rules! typ {
             ($expr: expr) => {{ ctx.local.typed[$expr].clone() }};
         }
+        macro_rules! expr {
+            ($expr: expr) => {{ ctx.local.expand[$expr].clone() }};
+        }
 
         match self {
             Expr::If(cond, then, None) => {
-                let (l1, cond, then) = (label!(), emit!(cond), emit!(then));
-                format!("{cond}\tcmp rax, 0\n\tje {l1}\n{then}{l1}:\n")
+                let (_, a, cond, then) = (code!(), label!(), emit!(cond), emit!(then));
+                format!("{cond}\tcmp rax, 0\n\tje {a}\n{then}{a}:\n")
             }
             Expr::If(cond, then, Some(els)) => {
-                let (l1, l2) = (label!(), label!());
+                let (_, a, b) = (code!(), label!(), label!());
                 let (cond, then, els) = (emit!(cond), emit!(then), emit!(els));
-                format!("{cond}\tcmp rax, 0\n\tje {l1}\n{then}\tjmp {l2}\n{l1}:\n{els}{l2}:\n")
+                format!("{cond}\tcmp rax, 0\n\tje {b}\n{then}\tjmp {a}\n{b}:\n{els}{a}:\n")
             }
             Expr::While(test, body) => {
-                let (l1, l2, test, body) = (label!(), label!(), emit!(test), emit!(body));
-                format!("{l1}:\n{test}\tcmp rax, 0\n\tje {l2}\n{body}\tjmp {l1}\n{l2}:\n")
+                let (_, a, b, test, body) = (code!(), label!(), label!(), emit!(test), emit!(body));
+                format!("{a}:\n{test}\tcmp rax, 0\n\tje {b}\n{body}\tjmp {a}\n{b}:\n")
             }
             Expr::Block(lines) => map!(&lines, |code| emit!(code)).concat(),
             Expr::Return(val) => format!("{}\tleave\n\tret\n", emit!(val)),
@@ -157,8 +163,9 @@ impl Expr {
                 format!("{push}{mov}{func}\tmov r10, rax\n{len}\tcall r10\n")
             }
             Expr::Variable(var @ Generic(name, _)) => {
-                if let Some(addr) = ctx.local.var.get_index_of(name) {
-                    let (typ, addr) = (ctx.local.var[name].clone(), (addr + 1) * 8);
+                let (_, env) = (code!(), &ctx.local.var);
+                if let Some(addr) = env.get_index_of(name) {
+                    let (typ, addr) = (env[name].clone(), (addr + 1) * 8);
                     match typ {
                         Type::Float => format!("\tmovsd xmm0, [rbp-{addr}]\n"),
                         _ => format!("\tmov rax, [rbp-{addr}]\n"),
@@ -179,14 +186,15 @@ impl Expr {
                         _ => format!("{val}\tmov [rbp-{addr}], rax\n"),
                     }
                 }
-                _ => unreachable!(),
+                _ => emit!(expr!(self)),
             },
-            Expr::Init(_typ, len) => {
-                let (len, new) = (emit!(len), emit!(new!(Expr::Add(len.clone(), int!(1)))));
+            Expr::Init(_, len) => {
+                let (len, new) = (emit!(len), emit!(expr!(self)));
                 format!("{new}\tpush rax\n{len}\tmov r10, rax\n\tpop rax\n\tmov qword [rax], r10\n")
             }
             Expr::Check(obj) => {
-                format!("{}\tcmp rax, 0\n\tsetne al\n\tmovzx rax, al\n", emit!(obj))
+                let (_, obj) = (code!(), emit!(obj));
+                format!("{obj}\tcmp rax, 0\n\tsetne al\n\tmovzx rax, al\n")
             }
             Expr::Read(offset, typ, addr) => {
                 let [guard, addr, offset] = [label!(), emit!(addr), emit!(offset)];
@@ -232,11 +240,11 @@ impl Expr {
             Expr::Mul(lhs, rhs) => op!("mul", lhs, rhs),
             Expr::Div(lhs, rhs) if typ!(self) == Type::Float => op!("div", lhs, rhs),
             Expr::Div(lhs, rhs) => {
-                let (lhs, rhs) = (emit!(lhs), emit!(rhs));
+                let (_, lhs, rhs) = (code!(), emit!(lhs), emit!(rhs));
                 format!("{lhs}\tpush rax\n{rhs}\tmov rsi, rax\n\tpop rax\n\tcqo\n\tidiv rsi\n")
             }
             Expr::Mod(lhs, rhs) => {
-                let div = emit!(Expr::Div(lhs.clone(), rhs.clone()));
+                let (_, div) = (code!(), emit!(Expr::Div(lhs.clone(), rhs.clone())));
                 format!("{div}\tadd rdx, rsi\n\tmov rax, rdx\n\tcqo\n\tidiv rsi\n\tmov rax, rdx\n")
             }
             Expr::Eq(lhs, rhs) => cmp!("e", lhs, rhs),
@@ -249,7 +257,7 @@ impl Expr {
             Expr::Or(lhs, rhs) => op!("or", lhs, rhs),
             Expr::Xor(lhs, rhs) => op!("xor", lhs, rhs),
             Expr::Not(val) => format!("{}\tcmp rax, 0\n\tsete al\n\tmovzx rax, al\n", emit!(val)),
-            _ => unreachable!(),
+            _ => emit!(expr!(self)),
         }
     }
 }
@@ -287,13 +295,6 @@ macro_rules! transaction {
         ret
     }};
 }
-#[macro_export]
-macro_rules! rewrite {
-    ($x: expr) => {{
-        *self = $x.clone();
-        $x
-    }};
-}
 
 #[macro_export]
 macro_rules! new {
@@ -317,8 +318,8 @@ macro_rules! round {
 
 #[macro_export]
 macro_rules! map {
-    ($arr: block, $f: expr) => {{ $arr.iter_mut().map($f).collect::<Result<Vec<_>, String>>() }};
-    ($arr: expr, $f: expr) => {{ $arr.iter().map($f).collect::<Vec<_>>() }};
+    ($arr: block, $func: expr) => {{ $arr.iter().map($func).collect::<Result<Vec<_>, String>>() }};
+    ($arr: expr, $func: expr) => {{ $arr.iter().map($func).collect::<Vec<_>>() }};
 }
 #[macro_export]
 macro_rules! filter {
