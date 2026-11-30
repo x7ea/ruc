@@ -1,6 +1,5 @@
 use crate::*;
 
-pub static mut INDEX: usize = 0;
 pub const SPACE: &str = " ";
 
 impl Define {
@@ -33,11 +32,11 @@ impl Define {
                 }};
             }
             macro_rules! body {
-                ($body: expr, $typ: expr) => {{ (Expr::Block(vec![Node::parse(&$body)?]), Type::parse(&$typ)?) }};
+                ($body: expr, $typ: expr) => {{ (Expr::Block(vec![Expr::parse(&$body)?]), Type::parse(&$typ)?) }};
             }
 
             if let Some(file) = line.strip_prefix("use ") {
-                for file in serial!(file, |x: &str|x.trim().to_owned()) {
+                for file in serial!(file, |x: &str| Ok(x.trim().to_owned())) {
                     use std::fs::read_to_string;
                     let Ok(file) = read_to_string(format!("./lib/{file}.rc")) else {
                         return Err(format!("undefined library: {file}"));
@@ -63,78 +62,71 @@ impl Define {
             }
             object_declare!("struct ", Struct);
             object_declare!("enum ", Enum);
-        }  Ok(    result)
-
+        }
+        Ok(result)
     }
 }
 
-impl Node {
-     fn new(ast: Expr) -> Node {
-        unsafe{INDEX += 1;
-        Node {
-            id: INDEX,
-            ast: Box::new(ast),
-        }}
-    }
-
-    fn parse(src: &str) -> Result<Node, String> {
+impl Expr {
+    fn parse(src: &str) -> Result<Expr, String> {
         let src = src.trim();
         macro_rules! parse {
-            ($src: expr) => {{ Node::parse(&$src)? }};
+            ($src: expr) => {{ (Box::new(Expr::parse(&$src)?)) }};
         }
-        Ok(Node::new(if let Some(src) = src.strip_prefix("print ") {
-           Expr::Print(true, serial!(src, Node::parse))
+        if let Some(src) = src.strip_prefix("print ") {
+            Ok(Expr::Print(true, serial!(src, Expr::parse)))
         } else if let Some(src) = src.strip_prefix("format ") {
-           Expr::Print(false, serial!(src, Node::parse))
+            Ok(Expr::Print(false, serial!(src, Expr::parse)))
         } else if let Some(src) = src.strip_prefix("let ") {
             if let Ok((name, val)) = split!(src, "=") {
-                returnExpr::Let(parse!(&name), parse!(&val));
+                return Ok(Expr::Let(parse!(&name), parse!(&val)));
             }
             let (name, typ) = split!(src, ":")?;
-            let typ = Node::new(Expr::Null(Type::parse(&typ)?));
-           Expr::Let(parse!(&name), typ)
+            let typ = Box::new(Expr::Null(Type::parse(&typ)?));
+            Ok(Expr::Let(parse!(&name), typ))
         } else if let Some(src) = src.strip_prefix("if ") {
             let (cond, body) = split!(src, "then")?;
             if let Ok((then, els)) = split!(&body, "else") {
-               Expr::If(parse!(&cond), parse!(&then), Some(parse!(&els)))
+                Ok(Expr::If(parse!(&cond), parse!(&then), Some(parse!(&els))))
             } else {
-               Expr::If(parse!(&cond), parse!(&body), None)}
+                Ok(Expr::If(parse!(&cond), parse!(&body), None))
+            }
         } else if let Some(src) = src.strip_prefix("match ") {
             let (expr, pats) = surround!(src, "{", "}")?;
             let pats = serial!(&pats, |src| {
                 let (head, ret) = split!(src, "=")?;
-                let ret = Node::parse(&ret)?;
-                if let(key, bind)) = split!(&head.trim(), SPACE) {
+                let ret = Expr::parse(&ret)?;
+                if let Ok((key, bind)) = split!(&head.trim(), SPACE) {
                     let name = Name::new(&key.to_lowercase())?;
-                    (name, Some(Node::parse(&bind)?), ret);
-                }else{
-               (Name::new(&head.to_lowercase())?, None, ret)
-            }});
-           Expr::Match(parse!(&expr), pats)
+                    return Ok((name, Some(Expr::parse(&bind)?), ret));
+                }
+                Ok((Name::new(&head.to_lowercase())?, None, ret))
+            });
+            Ok(Expr::Match(parse!(&expr), pats))
         } else if let Some(src) = src.strip_prefix("while ") {
             let (cond, body) = split!(src, "do")?;
-           Expr::While(parse!(&cond), parse!(&body))
+            Ok(Expr::While(parse!(&cond), parse!(&body)))
         } else if let Some(src) = src.strip_prefix("for ") {
             let (head, body) = split!(src, "do")?;
             let (counter, array) = split!(&head, "=")?;
-            Expr::For(parse!(&counter), parse!(&array), parse!(&body))
+            Ok(Expr::For(parse!(&counter), parse!(&array), parse!(&body)))
         } else if let Some(class) = src.strip_prefix("new ") {
-            Expr::New(Type::parse(class)?)
+            Ok(Expr::New(Type::parse(class)?))
         } else if let Some(expr) = src.strip_prefix("clone ") {
-            Expr::Clone(parse!(expr))
+            Ok(Expr::Clone(parse!(expr)))
         } else if let Some(expr) = src.strip_prefix("return ") {
-           Expr::Return(parse!(expr))
+            Ok(Expr::Return(parse!(expr)))
         } else if src == "return" {
-           Expr::Return(Box::new(Expr::Null(Type::Void)))
+            Ok(Expr::Return(Box::new(Expr::Null(Type::Void))))
         } else if let Some(x) = surround!("{", src, "}") {
             let mut block = vec![];
             for line in lexer(x, "\n")? {
                 let (line, _) = split!(&line, ";").unwrap_or((line, String::new()));
                 if !line.trim().is_empty() {
-                    block.push(Node::parse(&line)?);
+                    block.push(Expr::parse(&line)?);
                 }
             }
-           Expr::Block(block)
+            Ok(Expr::Block(block))
         } else if let Ok(tokens) = lexer(src, SPACE)
             && tokens.len() >= 3
         {
@@ -144,77 +136,77 @@ impl Node {
             macro_rules! op {
                 ($($op: pat => $expr: ident ,)*) => {
                     match tokens[pos].as_str() {
-                        $($op =>Expr::$expr(lhs, rhs),)*
-                        op => return Err(format!("unknown operator: {op}"))
+                        $($op => Ok(Expr::$expr(lhs, rhs)),)*
+                        op => Err(format!("unknown operator: {op}"))
                     }
                 };
             }
             op!("+" => Add, "-" => Sub, "*" => Mul, "/" => Div, "%" => Mod, "==" => Eq, "!=" => Ne, ">" => Gt, "<" => Lt, ">=" => Ge, "<=" => Le, "&" => And, "|" => Or, "^" => Xor,)
         } else if src == "()" {
-           Expr::Null(Type::Void)
+            Ok(Expr::Null(Type::Void))
         } else if let Some(expr) = surround!("(", src, ")") {
             Expr::parse(expr)
         } else if let Some(arr) = surround!("[", src, "]") {
             if let Ok((typ, len)) = split!(arr, ";") {
-                 Expr::Init(Type::parse(&typ)?, parse!(&len));
-            }else
-           if let Ok(arr) = serial!(arr, Node::parse).try_into()  {
-               Expr::Array(arr)
-            }else{ return Err(format!("empty array: {src}"))}
-
-        } else if let Ok(i) = src.parse::<i64>() {
-           Expr::Integer(i)
-        } else if let Ok(f) = src.parse::<f64>() {
-           Expr::Float(Float(f))
-        } else if let Some(bool) = src.strip_prefix("!") {
-           Expr::Not(parse!(bool))
-        } else if let Some(class) = src.strip_suffix("?") {
-           Expr::Check(parse!(class))
-        } else if let Ok((array, index)) = surround!(src, "[", "]") {
-           Expr::Index(parse!(&array), parse!(&index))
-        } else if let Ok(obj, key)= rsplit!(src, ".") {
-            let obj = Node::parse(&obj)?;
-            if let Ok(Expr::Call(func, arg)) = Node::parse(&key) {
-                return Expr::Call(func.clone(), [vec![obj], arg].concat())
+                return Ok(Expr::Init(Type::parse(&typ)?, parse!(&len)));
             }
-           Expr::Member(Box::new(obj), Name::new(&key.to_lowercase())?)
+            let Ok(arr) = serial!(arr, Expr::parse).try_into() else {
+                return Err(format!("empty array: {src}"));
+            };
+            Ok(Expr::Array(arr))
+        } else if let Ok(i) = src.parse::<i64>() {
+            Ok(Expr::Integer(i))
+        } else if let Ok(f) = src.parse::<f64>() {
+            Ok(Expr::Float(Float(f)))
+        } else if let Some(bool) = src.strip_prefix("!") {
+            Ok(Expr::Not(parse!(bool)))
+        } else if let Some(class) = src.strip_suffix("?") {
+            Ok(Expr::Check(parse!(class)))
+        } else if let Ok((array, index)) = surround!(src, "[", "]") {
+            Ok(Expr::Index(parse!(&array), parse!(&index)))
+        } else if let Ok((obj, key)) = rsplit!(src, ".") {
+            let obj = Expr::parse(&obj)?;
+            if let Ok(Expr::Call(func, arg)) = Expr::parse(&key) {
+                return Ok(Expr::Call(func.clone(), [vec![obj], arg].concat()));
+            }
+            Ok(Expr::Member(Box::new(obj), Name::new(&key.to_lowercase())?))
         } else if let Ok((typ, key)) = split!(src, "::") {
             let typ = Type::parse(&typ)?;
             if let Ok((key, val)) = surround!(&key, "(", ")") {
                 let name = Name::new(&key.to_lowercase())?;
-               Expr::Enum(typ, name, parse!(&val))
+                Ok(Expr::Enum(typ, name, parse!(&val)))
             } else {
                 let name = Name::new(&key.to_lowercase())?;
-               Expr::Enum(typ, name, Box::new(Expr::Null(Type::Void)))
+                Ok(Expr::Enum(typ, name, Box::new(Expr::Null(Type::Void))))
             }
         } else if let Ok((func, args)) = surround!(src, "(", ")") {
-           Expr::Call(parse!(&func), serial!(&args, Node::parse))
+            Ok(Expr::Call(parse!(&func), serial!(&args, Expr::parse)))
         } else if let Some(text) = surround!("\"", src, "\"") {
-           Expr::String(text.to_owned())
+            Ok(Expr::String(text.to_owned()))
         } else if let Ok(b) = src.parse::<bool>() {
-           Expr::Boolean(b)
+            Ok(Expr::Boolean(b))
         } else {
-           Expr::Variable(Generic::parse(src)?)
-        }))
+            Ok(Expr::Variable(Generic::parse(src)?))
+        }
     }
 }
 
 impl Type {
     pub fn parse(src: &str) -> Result<Type, String> {
         match src.trim() {
-            "Int" =>Ok(Type::Integer),
-            "Str" =>Ok(Type::String),
-            "Bool" =>Ok(Type::Boolean),
-            "Float" =>Ok(Type::Float),
-            "Void" | "()" =>Ok(Type::Void),
+            "Int" => Ok(Type::Integer),
+            "Str" => Ok(Type::String),
+            "Bool" => Ok(Type::Boolean),
+            "Float" => Ok(Type::Float),
+            "Void" | "()" => Ok(Type::Void),
             src => {
                 if let Ok((ret, args)) = surround!(src, "(", ")") {
                     let (ret, args) = (Box::new(Type::parse(&ret)?), serial!(&args, Type::parse));
-                  Ok( Type::Function(Lambda((vec![], ret), Some(args))))
+                    Ok(Type::Function(Lambda((vec![], ret), Some(args))))
                 } else if let Some(typ) = surround!("[", src, "]") {
-                   Ok(Type::Array(Box::new(Type::parse(typ)?)))
+                    Ok(Type::Array(Box::new(Type::parse(typ)?)))
                 } else {
-                   Ok(Type::Class(Generic::parse(src)?))
+                    Ok(Type::Class(Generic::parse(src)?))
                 }
             }
         }
@@ -255,8 +247,8 @@ impl Debug for Type {
 impl Generic {
     fn parse(src: &str) -> Result<Generic, String> {
         match surround!("<", ">", src.trim()) {
-            Some((var, args)) =>Generic(Name::new(var)?, serial!(args, Type::parse))),
-            None =>Generic(Name::new(src.trim())?, vec![])),
+            Some((var, args)) => Ok(Generic(Name::new(var)?, serial!(args, Type::parse))),
+            None => Ok(Generic(Name::new(src.trim())?, vec![])),
         }
     }
 }
