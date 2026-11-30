@@ -19,9 +19,8 @@ impl Define {
                         ret: ret.solve(ctx),
                         ..Function::default()
                     };
-                    let val = &mut body.infer(ctx)?;
-                    dbg!(&body);
-                    if ctx.local.ret != *val {
+                    let val = body.infer(ctx)?;
+                    if ctx.local.ret != val {
                         return Err(format!("return: {ret} != {val}"));
                     }
                     ctx.table.insert(name.clone(), ctx.local.clone());
