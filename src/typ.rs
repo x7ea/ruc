@@ -93,7 +93,7 @@ impl Expr {
                     [vec![fmt], args].concat(),
                 )))
             }
-            Expr::If(cond, then, els) => {
+            Expr::If(mut cond, mut then, mut els) => {
                 if let Expr::Let(bind, check) = *cond {
                     return typing!(expand!(Expr::If(
                         Box::new(Expr::Check(check.clone())),
@@ -102,9 +102,9 @@ impl Expr {
                     )));
                 }
                 match (infer!(cond), infer!(then), els) {
-                    (Type::Boolean, lhs, Some(rhs)) => match (lhs, infer!(rhs)) {
-                        (mut lhs, mut rhs) if lhs == rhs => typing!(lhs),
-                        (mut lhs, mut rhs) => Err(format!("if-else term: {lhs} != {rhs}")),
+                    (Type::Boolean, lhs, Some(mut rhs)) => match (lhs, infer!(rhs)) {
+                        (lhs, rhs) if lhs == rhs => typing!(lhs),
+                        (lhs, rhs) => Err(format!("if-else term: {lhs} != {rhs}")),
                     },
                     (Type::Boolean, _, None) => typing!(Type::Void),
                     (typ, _, _) => Err(format!("if-else test: Bool != {typ}")),
@@ -133,7 +133,7 @@ impl Expr {
                 }
                 typing!(expand!(expr))
             }
-            Expr::While(cond, body) => {
+            Expr::While(mut cond, mut body) => {
                 if let Expr::Let(bind, check) = *cond {
                     return typing!(expand!(Expr::While(
                         Box::new(Expr::Check(check.clone())),
