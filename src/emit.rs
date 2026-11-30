@@ -187,8 +187,7 @@ impl Expr {
                 format!("{new}\tpush rax\n{len}\tmov r10, rax\n\tpop rax\n\tmov qword [rax], r10\n")
             }
             Expr::Check(obj) => {
-                let (_, obj) = (code!(), emit!(obj));
-                format!("{obj}\tcmp rax, 0\n\tsetne al\n\tmovzx rax, al\n")
+                format!("{}\tcmp rax, 0\n\tsetne al\n\tmovzx rax, al\n", emit!(obj))
             }
             Expr::Read(offset, typ, addr) => {
                 let [guard, addr, offset] = [label!(), emit!(addr), emit!(offset)];
