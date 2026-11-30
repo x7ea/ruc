@@ -119,19 +119,16 @@ impl Expr {
         macro_rules! typ {
             ($expr: expr) => {{ ctx.local.typed[$expr].clone() }};
         }
-        macro_rules! expr {
-            ($expr: expr) => {{ ctx.local.expand[$expr].clone() }};
-        }
 
         match self {
             Expr::If(cond, then, None) => {
-                let (_, a, cond, then) = (code!(), label!(), emit!(cond), emit!(then));
-                format!("{cond}\tcmp rax, 0\n\tje {a}\n{then}{a}:\n")
+                let (l1, cond, then) = (label!(), emit!(cond), emit!(then));
+                format!("{cond}\tcmp rax, 0\n\tje {l1}\n{then}{a}:\n")
             }
             Expr::If(cond, then, Some(els)) => {
-                let (_, a, b) = (code!(), label!(), label!());
+                let (l1, l2) = (label!(), label!());
                 let (cond, then, els) = (emit!(cond), emit!(then), emit!(els));
-                format!("{cond}\tcmp rax, 0\n\tje {b}\n{then}\tjmp {a}\n{b}:\n{els}{a}:\n")
+                format!("{cond}\tcmp rax, 0\n\tje {l1}\n{then}\tjmp {l2}\n{l1}:\n{els}{l2}:\n")
             }
             Expr::While(test, body) => {
                 let (_, a, b, test, body) = (code!(), label!(), label!(), emit!(test), emit!(body));
