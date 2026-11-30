@@ -1,4 +1,4 @@
-extern fn printf
+use std
 
 fn main() {
     print "Hello, world!"
