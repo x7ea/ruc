@@ -329,12 +329,12 @@ impl Expr {
                 };
                 typing!(typ.solve(ctx))
             }
-            Expr::Check(expr) => {
-                if let Expr::Member(obj, key) = &*expr.clone()
+            Expr::Check(mut expr) => {
+                if let Expr::Member(mut obj, key) = *expr.clone()
                     && let Type::Class(Generic(name, _)) = &infer!(obj)
                     && let Some((_, Object::Enum(layout))) = ctx.global.table.get(name)
                 {
-                    let Some(tag) = layout.get_index_of(key) else {
+                    let Some(tag) = layout.get_index_of(&key) else {
                         return Err(format!("undefined: {name}.{key}"));
                     };
                     let load = Expr::Read(int!(0), Type::Integer, obj.clone());
