@@ -55,7 +55,7 @@ impl Define {
 impl Expr {
     fn infer(&mut self, ctx: &mut Context) -> Result<Type, String> {
         macro_rules! infer {
-            ($val: expr) => {{ $val.infer(ctx)? }};
+            ($val: expr) => {{ $val.clone().infer(ctx)? }};
         }
         macro_rules! typing {
             ($ret: expr) => {{
@@ -84,21 +84,21 @@ impl Expr {
         let temp = Box::new(var!(format!("temp_{}", ctx.global.idx)));
         ctx.global.idx += 1;
 
-        match self {
+        match self.clone() {
             Expr::Print(is_output, mut args) => {
                 let fmt = map!({ &mut args }, |x| x.fmtgen(ctx))?.concat();
-                let fmt = Expr::String(if *is_output { fmt + "\\n" } else { fmt });
+                let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
                 typing!(expand!(Expr::Call(
-                    Box::new(var!(["g_strdup_printf", "printf"][*is_output as usize])),
+                    Box::new(var!(["g_strdup_printf", "printf"][is_output as usize])),
                     [vec![fmt], args].concat(),
                 )))
             }
             Expr::If(cond, then, els) => {
-                if let Expr::Let(bind, check) = *cond.clone() {
+                if let Expr::Let(bind, check) = *cond {
                     return typing!(expand!(Expr::If(
                         Box::new(Expr::Check(check.clone())),
-                        Box::new(Expr::Block(vec![Expr::Let(bind, check), **then])),
-                        els.clone(),
+                        Box::new(Expr::Block(vec![Expr::Let(bind, check), *then])),
+                        els,
                     )));
                 }
                 match (infer!(cond), infer!(then), els) {
@@ -134,10 +134,10 @@ impl Expr {
                 typing!(expand!(expr))
             }
             Expr::While(cond, body) => {
-                if let Expr::Let(bind, check) = *cond.clone() {
+                if let Expr::Let(bind, check) = *cond {
                     return typing!(expand!(Expr::While(
                         Box::new(Expr::Check(check.clone())),
-                        Box::new(Expr::Block(vec![Expr::Let(bind, check), **body])),
+                        Box::new(Expr::Block(vec![Expr::Let(bind, check), *body])),
                     )));
                 }
                 match infer!(cond) {
@@ -177,7 +177,7 @@ impl Expr {
                 }
                 typing!(ret.clone())
             })?,
-            Expr::Return(mut val) => match (infer!(val), ctx.local.ret.solve(ctx)) {
+            Expr::Return(val) => match (infer!(val), ctx.local.ret.solve(ctx)) {
                 (val, ret) if ret == val => typing!(Type::Void),
                 (val, ret) => Err(format!("return: {ret} != {val}")),
             },
@@ -211,19 +211,19 @@ impl Expr {
                     }
                     ctx.local.class = None;
                 }
-                if let Some(typ) = ctx.global.lib.get(name).cloned() {
+                if let Some(typ) = ctx.global.lib.get(&name).cloned() {
                     let args = if name.is_generic() { vec![] } else { args };
                     let var = Expr::Variable(Generic(name.clone(), map!(args, |x| x.solve(ctx))));
                     ctx.local.used.insert(name.clone());
                     (self != &var).then(|| Ok::<_, String>(expand!(var)));
-                    typing!(typ.mono(ctx, Generic(name.clone(), args))?)
-                } else if let Some(typ) = ctx.local.scope.get(name) {
+                    typing!(typ.mono(ctx, Generic(name, args))?)
+                } else if let Some(typ) = ctx.local.scope.get(&name) {
                     typing!(typ.solve(ctx))
                 } else {
                     Err(format!("undefined: {name}"))
                 }
             }
-            Expr::Let(name, val) => match &*name.clone() {
+            Expr::Let(name, val) => match &*name {
                 Expr::Variable(Generic(name, _)) => {
                     let val = infer!(val);
                     if let Some(typ) = ctx.local.scope.get(name) {
@@ -274,7 +274,7 @@ impl Expr {
                 }
                 typing!(expand!(Expr::Block([expr, vec![*temp]].concat())))
             }
-            Expr::Index(mut arr, mut idx) => match (infer!(arr), infer!(idx)) {
+            Expr::Index(arr, idx) => match (infer!(arr), infer!(idx)) {
                 (Type::Array(typ), Type::Integer) => {
                     expand!(Expr::Read(round!(arr, idx), *typ.clone(), arr.clone()));
                     typing!(*typ.clone())
@@ -283,7 +283,7 @@ impl Expr {
             },
             Expr::Len(obj) => typing!(expand!(match infer!(obj) {
                 Type::String => Expr::Call(Box::new(var!("strlen")), vec![*obj.clone()]),
-                Type::Array(_) => Expr::Read(int!(0), Type::Integer, obj.clone()),
+                Type::Array(_) => Expr::Read(int!(0), Type::Integer, obj),
                 typ => return Err(format!("no length: {typ}")),
             })),
             Expr::New(class) => {
@@ -296,17 +296,14 @@ impl Expr {
             }
             Expr::Enum(typ, key, val) => {
                 let init = Expr::Let(temp.clone(), Box::new(Expr::New(typ.clone())));
-                let acc = Expr::Let(
-                    Box::new(Expr::Member(temp.clone(), key.clone())),
-                    val.clone(),
-                );
+                let acc = Expr::Let(Box::new(Expr::Member(temp.clone(), key.clone())), val);
                 typing!(expand!(Expr::Block(vec![init, acc, *temp])))
             }
-            Expr::Member(obj, key) => {
+            Expr::Member(obj, ref key) => {
                 let typ = infer!(obj);
                 let Type::Class(name) = &typ else {
                     return match key.to_string().as_str() {
-                        "len" => typing!(expand!(Expr::Len(obj.clone()))),
+                        "len" => typing!(expand!(Expr::Len(obj))),
                         key => Err(format!("undefined: {typ}.{key}")),
                     };
                 };
@@ -332,12 +329,12 @@ impl Expr {
                 };
                 typing!(typ.solve(ctx))
             }
-            Expr::Check(mut expr) => {
-                if let Expr::Member(mut obj, key) = *expr.clone()
+            Expr::Check(expr) => {
+                if let Expr::Member(obj, key) = &*expr.clone()
                     && let Type::Class(Generic(name, _)) = &infer!(obj)
                     && let Some((_, Object::Enum(layout))) = ctx.global.table.get(name)
                 {
-                    let Some(tag) = layout.get_index_of(&key) else {
+                    let Some(tag) = layout.get_index_of(key) else {
                         return Err(format!("undefined: {name}.{key}"));
                     };
                     let load = Expr::Read(int!(0), Type::Integer, obj.clone());
@@ -353,7 +350,7 @@ impl Expr {
                 expand!(new!(Expr::Add(len.clone(), int!(1))));
                 typing!(Type::Array(Box::new(typ.clone())))
             }
-            Expr::Read(mut offset, _, mut addr) | Expr::Write(mut offset, _, mut addr) => {
+            Expr::Read(offset, _, addr) | Expr::Write(offset, _, addr) => {
                 infer!(addr);
                 let typ = match self {
                     Expr::Read(_, typ, _) => typ.clone(),
@@ -388,7 +385,7 @@ impl Expr {
             Expr::Float(_) => typing!(Type::Float),
             Expr::String(_) => typing!(Type::String),
             Expr::Boolean(val) => {
-                expand!(*int!(if *val { 1 } else { 0 }));
+                expand!(*int!(if val { 1 } else { 0 }));
                 typing!(Type::Boolean)
             }
             Expr::Add(lhs, rhs)
@@ -409,7 +406,7 @@ impl Expr {
                 op!(Type::Boolean, lhs, rhs)
             }
             Expr::Not(rhs) => {
-                let lhs = &mut Box::new(Expr::Null(Type::Boolean));
+                let lhs = &Box::new(Expr::Null(Type::Boolean));
                 op!(Type::Boolean, lhs, rhs)
             }
         }
