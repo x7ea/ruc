@@ -180,7 +180,7 @@ impl Expr {
                         _ => format!("{val}\tmov [rbp-{addr}], rax\n"),
                     }
                 }
-                _ => emit!(expr!(self)),
+                _ => unreachable!(),
             },
             Expr::Init(_, len) => {
                 let (len, new) = (emit!(len), emit!(expr!(self)));
@@ -234,11 +234,11 @@ impl Expr {
             Expr::Mul(lhs, rhs) => op!("mul", lhs, rhs),
             Expr::Div(lhs, rhs) if typ!(self) == Type::Float => op!("div", lhs, rhs),
             Expr::Div(lhs, rhs) => {
-                let (_, lhs, rhs) = (code!(), emit!(lhs), emit!(rhs));
+                let (lhs, rhs) = (emit!(lhs), emit!(rhs));
                 format!("{lhs}\tpush rax\n{rhs}\tmov rsi, rax\n\tpop rax\n\tcqo\n\tidiv rsi\n")
             }
             Expr::Mod(lhs, rhs) => {
-                let (_, div) = (code!(), emit!(Expr::Div(lhs.clone(), rhs.clone())));
+                let div = emit!(Expr::Div(lhs.clone(), rhs.clone()));
                 format!("{div}\tadd rdx, rsi\n\tmov rax, rdx\n\tcqo\n\tidiv rsi\n\tmov rax, rdx\n")
             }
             Expr::Eq(lhs, rhs) => cmp!("e", lhs, rhs),
