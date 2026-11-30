@@ -157,9 +157,8 @@ impl Expr {
                 format!("{push}{mov}{func}\tmov r10, rax\n{len}\tcall r10\n")
             }
             Expr::Variable(var @ Generic(name, _)) => {
-                let (_, env) = (code!(), &ctx.local.var);
-                if let Some(addr) = env.get_index_of(name) {
-                    let (typ, addr) = (env[name].clone(), (addr + 1) * 8);
+                if let Some(addr) = ctx.local.var.get_index_of(name) {
+                    let (typ, addr) = (ctx.local.var[name].clone(), (addr + 1) * 8);
                     match typ {
                         Type::Float => format!("\tmovsd xmm0, [rbp-{addr}]\n"),
                         _ => format!("\tmov rax, [rbp-{addr}]\n"),
