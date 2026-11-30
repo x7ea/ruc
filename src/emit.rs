@@ -1,7 +1,7 @@
 use crate::*;
 
 impl Define {
-    pub fn compile(mut program: &[Define]) -> Result<String, String> {
+    pub fn compile(program: &[Define]) -> Result<String, String> {
         macro_rules! name {
             ($define: expr) => {
                 match $define.clone() {
@@ -15,7 +15,10 @@ impl Define {
         let ctx = &mut Context::default();
         ctx.global.def = program.iter().map(|x| (name!(x), x.clone())).collect();
 
-        let _typ = map!({ &mut program }, |define| define.infer(ctx))?;
+        for (name, define) in ctx.global.def.clone() {
+            let (_, transformed) = define.infer(ctx)?;
+            ctx.global.def.insert(name, transformed);
+        }
         let valid = Define::reach(&Name::new("main")?, ctx);
         ctx.global.used = valid.into_iter().collect();
 
