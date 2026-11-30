@@ -10,6 +10,18 @@ impl Define {
         }
     }
 
+    fn signature(&self) -> Type {
+        match self {
+            Define::Function((Generic(_, params), args), (_, ret))
+            | Define::Declare((Generic(_, params), args), ret) => Type::Function(Lambda(
+                (params.clone(), Box::new(ret.clone())),
+                Some(args.values().cloned().collect()),
+            )),
+            Define::Symbol(_, ret) => Type::Function(Lambda((vec![], Box::new(ret.clone())), None)),
+            _ => Type::Void,
+        }
+    }
+
     pub fn infer(&self, ctx: &mut Context) -> Result<Type, String> {
         match self {
             Define::Function((Generic(name, params), args), (body, ret)) if params.is_empty() => {
@@ -37,18 +49,6 @@ impl Define {
             _ => (),
         }
         Ok(self.signature())
-    }
-
-    fn signature(&self) -> Type {
-        match self {
-            Define::Function((Generic(_, params), args), (_, ret))
-            | Define::Declare((Generic(_, params), args), ret) => Type::Function(Lambda(
-                (params.clone(), Box::new(ret.clone())),
-                Some(args.values().cloned().collect()),
-            )),
-            Define::Symbol(_, ret) => Type::Function(Lambda((vec![], Box::new(ret.clone())), None)),
-            _ => Type::Void,
-        }
     }
 }
 
