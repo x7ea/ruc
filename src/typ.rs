@@ -222,7 +222,7 @@ impl Expr {
                     Err(format!("undefined: {name}"))
                 }
             }
-            Expr::Let(name, val) => match &**name {
+            Expr::Let(name, val) => match &*name {
                 Expr::Variable(Generic(name, _)) => {
                     let val = infer!(val);
                     if let Some(typ) = ctx.local.scope.get(name) {
