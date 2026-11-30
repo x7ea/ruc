@@ -131,7 +131,7 @@ impl Expr {
                 typing!(expand!(expr))
             }
             Expr::While(cond, body) => {
-                if let Expr::Let(bind, check) = **cond {
+                if let Expr::Let(bind, check) = *cond.clone() {
                     return typing!(expand!(Expr::While(
                         Box::new(Expr::Check(check.clone())),
                         Box::new(Expr::Block(vec![Expr::Let(bind, check), **body])),
@@ -329,7 +329,7 @@ impl Expr {
                 typing!(typ.solve(ctx))
             }
             Expr::Check(expr) => {
-                if let Expr::Member(obj, key) = &**expr
+                if let Expr::Member(obj, key) = &*expr.clone()
                     && let Type::Class(Generic(name, _)) = &infer!(obj)
                     && let Some((_, Object::Enum(layout))) = ctx.global.table.get(name)
                 {
@@ -346,7 +346,7 @@ impl Expr {
                 }
             }
             Expr::Init(typ, len) => {
-                expand!(new!(Expr::Add(*len, int!(1))));
+                expand!(new!(Expr::Add(len.clone(), int!(1))));
                 typing!(Type::Array(Box::new(typ.clone())))
             }
             Expr::Read(offset, _, addr) | Expr::Write(offset, _, addr) => {
@@ -369,7 +369,7 @@ impl Expr {
                     Type::Class(_) => (Expr::New(typ.clone()), *int!(typ.size(ctx))),
                     typ => return Err(format!("not clonable: {typ}")),
                 };
-                let arg = vec![*temp.clone(), **expr, size];
+                let arg = vec![*temp.clone(), *expr.clone(), size];
                 typing!(expand!(Expr::Block(vec![
                     Expr::Let(temp.clone(), Box::new(init)),
                     Expr::Call(Box::new(var!("memcpy", typ.clone())), arg),
