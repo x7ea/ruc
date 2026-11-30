@@ -15,7 +15,7 @@ impl Define {
         let ctx = &mut Context::default();
         ctx.global.def = program.iter().map(|x| (name!(x), x.clone())).collect();
 
-        for (name, define) in ctx.global.def.clone() {
+        for (name, mut define) in ctx.global.def.clone() {
             let (_, transformed) = define.infer(ctx)?;
             ctx.global.def.insert(name, transformed);
         }
