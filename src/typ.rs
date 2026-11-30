@@ -19,8 +19,9 @@ impl Define {
                         ret: ret.solve(ctx),
                         ..Function::default()
                     };
-                    let val = body.infer(ctx)?;
-                    if ctx.local.ret != val {
+                    let val = &mut body.infer(ctx)?;
+                    dbg!(&body);
+                    if ctx.local.ret != *val {
                         return Err(format!("return: {ret} != {val}"));
                     }
                     ctx.table.insert(name.clone(), ctx.local.clone());
@@ -290,7 +291,6 @@ impl Expr {
                 let Type::Class(generic) = class.clone() else {
                     return Err(format!("undefined: {class}"));
                 };
-                dbg!(&ctx.global.table);
                 let typ = class.mono(ctx, generic)?;
                 expand!(new!(*int!(typ.size(ctx) / 8)));
                 typing!(typ.solve(ctx))
