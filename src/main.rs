@@ -155,7 +155,8 @@ pub struct Global {
 pub struct Function {
     var: IndexMap<Name, Type>,
     scope: IndexMap<Name, Type>,
-    typed: IndexMap<Expr, Type>,
+    typed: IndexMap<usize, Type>,
+    expand: IndexMap<usize, Node>,
     used: IndexSet<Name>,
     class: Option<Type>,
     ret: Type,
