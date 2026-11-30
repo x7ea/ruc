@@ -158,9 +158,9 @@ impl Node {
             if let Ok((typ, len)) = split!(arr, ";") {
                  Expr::Init(Type::parse(&typ)?, parse!(&len));
             }else
-           if let Ok(arr) = serial!(arr, Node::parse).try_into() else {
+           if let Ok(arr) = serial!(arr, Node::parse).try_into()  {
                Expr::Array(arr)
-            }else{ Err(format!("empty array: {src}"))}
+            }else{ return Err(format!("empty array: {src}"))}
 
         } else if let Ok(i) = src.parse::<i64>() {
            Expr::Integer(i)
