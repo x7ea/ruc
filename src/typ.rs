@@ -199,7 +199,7 @@ impl Expr {
                     typ => Err(format!("not callable: {typ}")),
                 }
             }
-            Expr::Variable(Generic(name, args)) => {
+            Expr::Variable(Generic(name, mut args)) => {
                 if let Some(class) = &ctx.local.class {
                     let name = name.class(&class.remove_generic());
                     if ctx.global.lib.contains_key(&name) {
