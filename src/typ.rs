@@ -72,7 +72,7 @@ impl Expr {
                     ($typ, ret @ $typ) => typing!(ret.clone()),
                     (typ, _) => typing!(expand!(Expr::Call(
                         Box::new(method!(&typ, op)),
-                        vec![*$lhs, *$rhs],
+                        vec![**$lhs, **$rhs],
                     ))),
                 }
             }};
@@ -219,7 +219,7 @@ impl Expr {
                     Err(format!("undefined: {name}"))
                 }
             }
-            Expr::Let(name, val) => match &*name {
+            Expr::Let(name, val) => match &**name {
                 Expr::Variable(Generic(name, _)) => {
                     let val = infer!(val);
                     if let Some(typ) = ctx.local.scope.get(name) {
@@ -279,7 +279,7 @@ impl Expr {
             },
             Expr::Len(obj) => typing!(expand!(match infer!(obj) {
                 Type::String => Expr::Call(Box::new(var!("strlen")), vec![*obj.clone()]),
-                Type::Array(_) => Expr::Read(int!(0), Type::Integer, obj),
+                Type::Array(_) => Expr::Read(int!(0), Type::Integer, *obj),
                 typ => return Err(format!("no length: {typ}")),
             })),
             Expr::New(class) => {
@@ -292,14 +292,14 @@ impl Expr {
             }
             Expr::Enum(typ, key, val) => {
                 let init = Expr::Let(temp.clone(), Box::new(Expr::New(typ.clone())));
-                let acc = Expr::Let(Box::new(Expr::Member(temp.clone(), key.clone())), val);
+                let acc = Expr::Let(Box::new(Expr::Member(temp.clone(), key.clone())), *val);
                 typing!(expand!(Expr::Block(vec![init, acc, *temp])))
             }
             Expr::Member(obj, ref key) => {
                 let typ = infer!(obj);
                 let Type::Class(name) = &typ else {
                     return match key.to_string().as_str() {
-                        "len" => typing!(expand!(Expr::Len(obj))),
+                        "len" => typing!(expand!(Expr::Len(*obj))),
                         key => Err(format!("undefined: {typ}.{key}")),
                     };
                 };
@@ -326,7 +326,7 @@ impl Expr {
                 typing!(typ.solve(ctx))
             }
             Expr::Check(expr) => {
-                if let Expr::Member(obj, key) = &*expr
+                if let Expr::Member(obj, key) = &**expr
                     && let Type::Class(Generic(name, _)) = &infer!(obj)
                     && let Some((_, Object::Enum(layout))) = ctx.global.table.get(name)
                 {
@@ -343,7 +343,7 @@ impl Expr {
                 }
             }
             Expr::Init(typ, len) => {
-                expand!(new!(Expr::Add(len, int!(1))));
+                expand!(new!(Expr::Add(*len, int!(1))));
                 typing!(Type::Array(Box::new(typ.clone())))
             }
             Expr::Read(offset, _, addr) | Expr::Write(offset, _, addr) => {
@@ -366,7 +366,7 @@ impl Expr {
                     Type::Class(_) => (Expr::New(typ.clone()), *int!(typ.size(ctx))),
                     typ => return Err(format!("not clonable: {typ}")),
                 };
-                let arg = vec![*temp.clone(), *expr, size];
+                let arg = vec![*temp.clone(), **expr, size];
                 typing!(expand!(Expr::Block(vec![
                     Expr::Let(temp.clone(), Box::new(init)),
                     Expr::Call(Box::new(var!("memcpy", typ.clone())), arg),
@@ -381,7 +381,7 @@ impl Expr {
             Expr::Float(_) => typing!(Type::Float),
             Expr::String(_) => typing!(Type::String),
             Expr::Boolean(val) => {
-                expand!(*int!(if val { 1 } else { 0 }));
+                expand!(*int!(if *val { 1 } else { 0 }));
                 typing!(Type::Boolean)
             }
             Expr::Add(lhs, rhs)
@@ -402,7 +402,7 @@ impl Expr {
                 op!(Type::Boolean, lhs, rhs)
             }
             Expr::Not(rhs) => {
-                let lhs = Box::new(Expr::Null(Type::Boolean));
+                let lhs = &Box::new(Expr::Null(Type::Boolean));
                 op!(Type::Boolean, lhs, rhs)
             }
         }
