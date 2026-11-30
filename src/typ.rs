@@ -87,18 +87,18 @@ impl Expr {
         match self {
             Expr::Print(is_output, mut args) => {
                 let fmt = map!({ &mut args }, |x| x.fmtgen(ctx))?.concat();
-                let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
+                let fmt = Expr::String(if *is_output { fmt + "\\n" } else { fmt });
                 typing!(expand!(Expr::Call(
-                    Box::new(var!(["g_strdup_printf", "printf"][is_output as usize])),
+                    Box::new(var!(["g_strdup_printf", "printf"][*is_output as usize])),
                     [vec![fmt], args].concat(),
                 )))
             }
             Expr::If(cond, then, els) => {
-                if let Expr::Let(bind, check) = *cond {
+                if let Expr::Let(bind, check) = *cond.clone() {
                     return typing!(expand!(Expr::If(
                         Box::new(Expr::Check(check.clone())),
-                        Box::new(Expr::Block(vec![Expr::Let(bind, check), *then])),
-                        els,
+                        Box::new(Expr::Block(vec![Expr::Let(bind, check), **then])),
+                        els.clone(),
                     )));
                 }
                 match (infer!(cond), infer!(then), els) {
@@ -134,10 +134,10 @@ impl Expr {
                 typing!(expand!(expr))
             }
             Expr::While(cond, body) => {
-                if let Expr::Let(bind, check) = *cond {
+                if let Expr::Let(bind, check) = *cond.clone() {
                     return typing!(expand!(Expr::While(
                         Box::new(Expr::Check(check.clone())),
-                        Box::new(Expr::Block(vec![Expr::Let(bind, check), *body])),
+                        Box::new(Expr::Block(vec![Expr::Let(bind, check), **body])),
                     )));
                 }
                 match infer!(cond) {
@@ -211,19 +211,19 @@ impl Expr {
                     }
                     ctx.local.class = None;
                 }
-                if let Some(typ) = ctx.global.lib.get(&name).cloned() {
+                if let Some(typ) = ctx.global.lib.get(name).cloned() {
                     let args = if name.is_generic() { vec![] } else { args };
                     let var = Expr::Variable(Generic(name.clone(), map!(args, |x| x.solve(ctx))));
                     ctx.local.used.insert(name.clone());
                     (self != &var).then(|| Ok::<_, String>(expand!(var)));
-                    typing!(typ.mono(ctx, Generic(name, args))?)
-                } else if let Some(typ) = ctx.local.scope.get(&name) {
+                    typing!(typ.mono(ctx, Generic(name.clone(), args))?)
+                } else if let Some(typ) = ctx.local.scope.get(name) {
                     typing!(typ.solve(ctx))
                 } else {
                     Err(format!("undefined: {name}"))
                 }
             }
-            Expr::Let(name, mut val) => match &*name {
+            Expr::Let(name, val) => match &*name.clone() {
                 Expr::Variable(Generic(name, _)) => {
                     let val = infer!(val);
                     if let Some(typ) = ctx.local.scope.get(name) {
@@ -283,7 +283,7 @@ impl Expr {
             },
             Expr::Len(obj) => typing!(expand!(match infer!(obj) {
                 Type::String => Expr::Call(Box::new(var!("strlen")), vec![*obj.clone()]),
-                Type::Array(_) => Expr::Read(int!(0), Type::Integer, obj),
+                Type::Array(_) => Expr::Read(int!(0), Type::Integer, obj.clone()),
                 typ => return Err(format!("no length: {typ}")),
             })),
             Expr::New(class) => {
@@ -296,7 +296,7 @@ impl Expr {
             }
             Expr::Enum(typ, key, val) => {
                 let init = Expr::Let(temp.clone(), Box::new(Expr::New(typ.clone())));
-                let acc = Expr::Let(Box::new(Expr::Member(temp.clone(), key.clone())), val);
+                let acc = Expr::Let(Box::new(Expr::Member(temp.clone(), key.clone())), *val);
                 typing!(expand!(Expr::Block(vec![init, acc, *temp])))
             }
             Expr::Member(obj, ref key) => {
@@ -385,7 +385,7 @@ impl Expr {
             Expr::Float(_) => typing!(Type::Float),
             Expr::String(_) => typing!(Type::String),
             Expr::Boolean(val) => {
-                expand!(*int!(if val { 1 } else { 0 }));
+                expand!(*int!(if *val { 1 } else { 0 }));
                 typing!(Type::Boolean)
             }
             Expr::Add(mut lhs, mut rhs)
