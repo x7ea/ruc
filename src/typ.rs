@@ -223,10 +223,10 @@ impl Expr {
                     Err(format!("undefined: {name}"))
                 }
             }
-            Expr::Let(name, val) => match &*name {
+            Expr::Let(mut name, mut val) => match *name {
                 Expr::Variable(Generic(name, _)) => {
                     let val = infer!(val);
-                    if let Some(typ) = ctx.local.scope.get(name) {
+                    if let Some(typ) = ctx.local.scope.get(&name) {
                         if val != typ.solve(ctx) {
                             return Err(format!("{name}: {typ} != {val}"));
                         }
@@ -362,7 +362,7 @@ impl Expr {
                     typ => Err(format!("not address: {typ}")),
                 }
             }
-            Expr::Clone(expr) => {
+            Expr::Clone(mut expr) => {
                 let typ = infer!(expr);
                 let bound = Box::new(Expr::Add(len!(expr), int!(1)));
                 let (init, size) = match typ.clone() {
