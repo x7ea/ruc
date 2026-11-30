@@ -81,13 +81,13 @@ impl Expr {
         let temp = Box::new(var!(format!("temp_{}", ctx.global.idx)));
         ctx.global.idx += 1;
 
-        match self {
+        match self.clone() {
             Expr::Print(is_output, args) => {
                 let fmt = map!({ args }, |x| x.fmtgen(ctx))?.concat();
-                let fmt = Expr::String(if *is_output { fmt + "\\n" } else { fmt });
+                let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
                 typing!(expand!(Expr::Call(
-                    Box::new(var!(["g_strdup_printf", "printf"][*is_output as usize])),
-                    [vec![fmt], args.clone()].concat(),
+                    Box::new(var!(["g_strdup_printf", "printf"][is_output as usize])),
+                    [vec![fmt], args.to_vec()].concat(),
                 )))
             }
             Expr::If(cond, then, els) => {
@@ -208,15 +208,15 @@ impl Expr {
                     }
                     ctx.local.class = None;
                 }
-                if let Some(typ) = ctx.global.lib.get(name).cloned() {
-                    let args = if name.is_generic() { &mut vec![] } else { args };
+                if let Some(typ) = ctx.global.lib.get(&name).cloned() {
+                    let args = if name.is_generic() { vec![] } else { args };
                     let var = Expr::Variable(Generic(name.clone(), map!(args, |x| x.solve(ctx))));
                     ctx.local.used.insert(name.clone());
                     if self != &var {
                         ctx.local.expand.insert(self.clone(), var);
                     }
-                    typing!(typ.mono(ctx, Generic(name.clone(), args.clone()))?)
-                } else if let Some(typ) = ctx.local.scope.get(name) {
+                    typing!(typ.mono(ctx, Generic(name, args))?)
+                } else if let Some(typ) = ctx.local.scope.get(&name) {
                     typing!(typ.solve(ctx))
                 } else {
                     Err(format!("undefined: {name}"))
@@ -295,7 +295,10 @@ impl Expr {
             }
             Expr::Enum(typ, key, val) => {
                 let init = Expr::Let(temp.clone(), Box::new(Expr::New(typ.clone())));
-                let acc = Expr::Let(Box::new(Expr::Member(temp.clone(), key.clone())), *val);
+                let acc = Expr::Let(
+                    Box::new(Expr::Member(temp.clone(), key.clone())),
+                    val.clone(),
+                );
                 typing!(expand!(Expr::Block(vec![init, acc, *temp])))
             }
             Expr::Member(obj, ref key) => {
