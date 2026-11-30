@@ -412,7 +412,7 @@ impl Expr {
         }
     }
 
-    fn fmtgen(&self, ctx: &mut Context) -> Result<(String, Expr), String> {
+    fn fmtgen(&mut self, ctx: &mut Context) -> Result<(String, Expr), String> {
         macro_rules! custom {
             ($fmter: expr) => {{ Expr::Call(Box::new($fmter), vec![self.clone()]).fmtgen(ctx) }};
         }
