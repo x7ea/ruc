@@ -249,11 +249,11 @@ impl Expr {
                     }
                     match &ctx.global.table[name] {
                         (_, Object::Struct(layout)) => {
-                            let base = int!(layout.get_index_of(key).unwrap());
+                            let base = int!(layout.get_index_of(&key).unwrap());
                             expand!(Expr::Write(base, val.clone(), obj.clone()));
                         }
                         (_, Object::Enum(layout)) => {
-                            let tag = layout.get_index_of(key).unwrap();
+                            let tag = layout.get_index_of(&key).unwrap();
                             expand!(Expr::Block(vec![
                                 Expr::Write(int!(0), int!(tag), obj.clone()),
                                 Expr::Write(int!(8), val.clone(), obj.clone()),
