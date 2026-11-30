@@ -384,7 +384,7 @@ impl Expr {
             Expr::Float(_) => typing!(Type::Float),
             Expr::String(_) => typing!(Type::String),
             Expr::Boolean(val) => {
-                expand!(*int!(if *val { 1 } else { 0 }));
+                expand!(*int!(if val { 1 } else { 0 }));
                 typing!(Type::Boolean)
             }
             Expr::Add(lhs, rhs)
