@@ -150,7 +150,6 @@ pub struct Function {
     var: IndexMap<Name, Type>,
     scope: IndexMap<Name, Type>,
     typed: IndexMap<Expr, Type>,
-    expand: IndexMap<Expr, Expr>,
     used: IndexSet<Name>,
     class: Option<Type>,
     ret: Type,
