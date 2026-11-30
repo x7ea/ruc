@@ -87,11 +87,11 @@ impl Expr {
                 let fmt = Expr::String(if *is_output { fmt + "\\n" } else { fmt });
                 typing!(expand!(Expr::Call(
                     Box::new(var!(["g_strdup_printf", "printf"][*is_output as usize])),
-                    [vec![fmt], *args].concat(),
+                    [vec![fmt], args.clone()].concat(),
                 )))
             }
             Expr::If(cond, then, els) => {
-                if let Expr::Let(bind, check) = **cond {
+                if let Expr::Let(bind, check) = *cond.clone() {
                     return typing!(expand!(Expr::If(
                         Box::new(Expr::Check(check.clone())),
                         Box::new(Expr::Block(vec![Expr::Let(bind, check), **then])),
@@ -149,9 +149,12 @@ impl Expr {
                 };
                 let inc = Box::new(Expr::Add(temp.clone(), int!(1)));
                 let each = Box::new(Expr::Block(vec![
-                    Expr::Let(cnt, Box::new(Expr::Index(arr.clone(), temp.clone()))),
+                    Expr::Let(
+                        cnt.clone(),
+                        Box::new(Expr::Index(arr.clone(), temp.clone())),
+                    ),
                     Expr::Let(temp.clone(), inc),
-                    *body,
+                    *body.clone(),
                 ]));
                 typing!(expand!(Expr::Block(vec![
                     Expr::Let(temp.clone(), int!(0)),
