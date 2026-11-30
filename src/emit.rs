@@ -249,7 +249,7 @@ impl Expr {
             Expr::Or(lhs, rhs) => op!("or", lhs, rhs),
             Expr::Xor(lhs, rhs) => op!("xor", lhs, rhs),
             Expr::Not(val) => format!("{}\tcmp rax, 0\n\tsete al\n\tmovzx rax, al\n", emit!(val)),
-            _ => emit!(expr!(self)),
+            _ => unreachable!(),
         }
     }
 }
