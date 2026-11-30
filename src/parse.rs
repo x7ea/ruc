@@ -37,7 +37,7 @@ impl Define {
             }
 
             if let Some(file) = line.strip_prefix("use ") {
-                for file in serial!(file, |x: &str|x.trim().to_owned())) {
+                for file in serial!(file, |x: &str|x.trim().to_owned()) {
                     use std::fs::read_to_string;
                     let Ok(file) = read_to_string(format!("./lib/{file}.rc")) else {
                         return Err(format!("undefined library: {file}"));
@@ -63,18 +63,18 @@ impl Define {
             }
             object_declare!("struct ", Struct);
             object_declare!("enum ", Enum);
-        }
-       result)
+        }  Ok(    result)
+
     }
 }
 
 impl Node {
-    unsafe fn new(ast: Expr) -> Node {
-        INDEX += 1;
+     fn new(ast: Expr) -> Node {
+        unsafe{INDEX += 1;
         Node {
             id: INDEX,
             ast: Box::new(ast),
-        }
+        }}
     }
 
     fn parse(src: &str) -> Result<Node, String> {
@@ -82,7 +82,7 @@ impl Node {
         macro_rules! parse {
             ($src: expr) => {{ Node::parse(&$src)? }};
         }
-        Ok( Node::new(if let Some(src) = src.strip_prefix("print ") {
+        Ok(Node::new(if let Some(src) = src.strip_prefix("print ") {
            Expr::Print(true, serial!(src, Node::parse))
         } else if let Some(src) = src.strip_prefix("format ") {
            Expr::Print(false, serial!(src, Node::parse))
@@ -91,7 +91,7 @@ impl Node {
                 returnExpr::Let(parse!(&name), parse!(&val));
             }
             let (name, typ) = split!(src, ":")?;
-            let typ = Box::new(Expr::Null(Type::parse(&typ)?));
+            let typ = Node::new(Expr::Null(Type::parse(&typ)?));
            Expr::Let(parse!(&name), typ)
         } else if let Some(src) = src.strip_prefix("if ") {
             let (cond, body) = split!(src, "then")?;
@@ -145,7 +145,7 @@ impl Node {
                 ($($op: pat => $expr: ident ,)*) => {
                     match tokens[pos].as_str() {
                         $($op =>Expr::$expr(lhs, rhs),)*
-                        op => Err(format!("unknown operator: {op}"))
+                        op => return Err(format!("unknown operator: {op}"))
                     }
                 };
             }
@@ -156,12 +156,12 @@ impl Node {
             Node::parse(expr)
         } else if let Some(arr) = surround!("[", src, "]") {
             if let Ok((typ, len)) = split!(arr, ";") {
-                returnExpr::Init(Type::parse(&typ)?, parse!(&len));
-            }
-            let Ok(arr) = serial!(arr, Node::parse).try_into() else {
-                return Err(format!("empty array: {src}"));
-            };
-           Expr::Array(arr)
+                 Expr::Init(Type::parse(&typ)?, parse!(&len));
+            }else
+           if let Ok(arr) = serial!(arr, Node::parse).try_into() else {
+               Expr::Array(arr)
+            }else{ Err(format!("empty array: {src}"))}
+
         } else if let Ok(i) = src.parse::<i64>() {
            Expr::Integer(i)
         } else if let Ok(f) = src.parse::<f64>() {
