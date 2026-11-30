@@ -290,6 +290,7 @@ impl Expr {
                 let Type::Class(generic) = class.clone() else {
                     return Err(format!("undefined: {class}"));
                 };
+                dbg!(&ctx.global.table);
                 let typ = class.mono(ctx, generic)?;
                 expand!(new!(*int!(typ.size(ctx) / 8)));
                 typing!(typ.solve(ctx))
@@ -462,6 +463,7 @@ impl Type {
             }
             Type::Class(Generic(ref name, args)) => {
                 let Some((params, table)) = ctx.global.table.get(name) else {
+                    dbg!(&ctx.global.table);
                     return Err(format!("undefined: {name}"));
                 };
                 let (Object::Enum(mut layout) | Object::Struct(mut layout)) = table.clone();
