@@ -281,7 +281,7 @@ impl Expr {
                 }
                 (typ, idx) => Err(format!("no index: {typ}[{idx}]")),
             },
-            Expr::Len(obj) => typing!(expand!(match infer!(obj) {
+            Expr::Len(mut obj) => typing!(expand!(match infer!(obj) {
                 Type::String => Expr::Call(Box::new(var!("strlen")), vec![*obj.clone()]),
                 Type::Array(_) => Expr::Read(int!(0), Type::Integer, obj),
                 typ => return Err(format!("no length: {typ}")),
@@ -350,7 +350,7 @@ impl Expr {
                 expand!(new!(Expr::Add(len.clone(), int!(1))));
                 typing!(Type::Array(Box::new(typ.clone())))
             }
-            Expr::Read(offset, _, addr) | Expr::Write(offset, _, addr) => {
+            Expr::Read(mut offset, _, mut addr) | Expr::Write(mut offset, _, mut addr) => {
                 infer!(addr);
                 let typ = match self {
                     Expr::Read(_, typ, _) => typ.clone(),
