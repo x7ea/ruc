@@ -82,12 +82,12 @@ impl Expr {
         ctx.global.idx += 1;
 
         match self.clone() {
-            Expr::Print(is_output, args) => {
+            Expr::Print(is_output, mut args) => {
                 let fmt = map!({ args }, |x| x.fmtgen(ctx))?.concat();
                 let fmt = Expr::String(if is_output { fmt + "\\n" } else { fmt });
                 typing!(expand!(Expr::Call(
                     Box::new(var!(["g_strdup_printf", "printf"][is_output as usize])),
-                    [vec![fmt], args.to_vec()].concat(),
+                    [vec![fmt], args].concat(),
                 )))
             }
             Expr::If(cond, then, els) => {
