@@ -1,13 +1,16 @@
 use crate::*;
 
 impl Define {
-    pub fn infer(&mut self, ctx: &mut Context) -> Result<(Type, Define), String> {
+    pub fn declare(&self, ctx: &mut Context) {
         if let Define::Declare((Generic(name, _), _), _)
         | Define::Function((Generic(name, _), _), _)
         | Define::Symbol(name, _) = self
         {
             ctx.global.lib.insert(name.clone(), self.signature());
         }
+    }
+
+    pub fn infer(&mut self, ctx: &mut Context) -> Result<(Type, Define), String> {
         match self {
             Define::Function((Generic(name, params), args), (body, ret)) if params.is_empty() => {
                 transaction!(ctx.local, {
