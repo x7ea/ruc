@@ -1,6 +1,6 @@
 use std, web
 
-fn index(method: Str, url: Str): Str {
+fn root(method: Str, url: Str): Str {
     if (url == "/") & (method == "GET") then {
         "Hello, world!"
     } else {
@@ -10,5 +10,5 @@ fn index(method: Str, url: Str): Str {
 
 fn main() {
     print "Ruc Web"
-    index.server(8000)
+    root.server(8000)
 }
