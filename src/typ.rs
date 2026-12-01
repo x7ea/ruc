@@ -213,9 +213,9 @@ impl Expr {
                     ctx.local.class = None;
                 }
                 if let Some(typ) = ctx.global.lib.get(&name).cloned() {
+                    ctx.local.used.insert(name.clone());
                     let args = if name.is_generic() { vec![] } else { args };
                     let var = Expr::Variable(Generic(name.clone(), map!(args, |x| x.solve(ctx))));
-                    ctx.local.used.insert(name.clone());
                     (self != &var).then(|| Ok::<_, String>(expand!(var)));
                     typing!(typ.mono(ctx, Generic(name, args))?)
                 } else if let Some(typ) = ctx.local.scope.get(&name) {
