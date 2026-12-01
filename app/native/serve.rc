@@ -2,9 +2,10 @@ use std, web
 
 fn root(method: Str, url: Str): Str {
     if (url == "/") & (method == "GET") then {
-        "Hello, world!"
-    } else {
-        "404 Not Found"
+        "Hello, world, from libmicrohttpd!"
+    } else match read_file(url) {
+        Some content = content,
+        None = "404 Not Found"
     }
 }
 
