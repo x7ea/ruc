@@ -1,6 +1,5 @@
 # Ruc BASIC
-静的型付けプログラミング言語
-
+GTK+3とリンク可能な程度の言語
 ```
 For x86_64 GNU/Linux PC
 ```
